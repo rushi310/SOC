@@ -1,0 +1,41 @@
+
+.chart-card {
+  padding: 20px;
+  background: #111c2e;
+  border: 1px solid #25344a;
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+
+  h3 {
+    margin: 0;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  p {
+    margin: 7px 0 0;
+    color: #8493a9;
+    font-size: 11px;
+  }
+}
+
+.chart-period {
+  padding: 7px 10px;
+  background: #17243a;
+  color: #a7b4c8;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+.chart-container {
+  position: relative;
+  height: 280px;
+}

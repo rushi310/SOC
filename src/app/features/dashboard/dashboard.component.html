@@ -1,0 +1,16 @@
+<div class="dashboard-container">
+    <div class="dashboard-heading">
+        <div>
+            <h1>Security Command Center</h1>
+            <p>Monitor your organization's security posture and operations.</p>
+        </div>
+        <button mat-raised-button color="primary">
+            <mat-icon>refresh</mat-icon>
+            Refresh
+        </button>
+    </div>
+    <app-security-overview></app-security-overview>
+    <div class="dashboard-grid">
+        <app-alert-trend></app-alert-trend>
+    </div>
+</div>

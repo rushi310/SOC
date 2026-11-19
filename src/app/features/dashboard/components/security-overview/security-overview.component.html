@@ -1,0 +1,21 @@
+<div class="metrics-grid">
+    <mat-card class="metric-card" *ngFor="let metric of metrics" [ngClass]="metric.color">
+        <div class="metric-header">
+            <span class="metric-title">{{metric.title}}</span>
+            <div class="metric-icon">
+                <mat-icon>{{metric.icon}}</mat-icon>
+            </div>
+        </div>
+        <div class="metric-value">
+{{metric.value}}
+        </div>
+        <div class="metric-footer">
+            <span class="metric-change" [ngClass]="metric.trend">
+{{metric.change}}
+            </span>
+            <span class="metric-description">
+                {{metric.description}}
+            </span>
+        </div>
+    </mat-card>
+</div>

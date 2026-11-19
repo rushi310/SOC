@@ -1,0 +1,46 @@
+<header class="topbar">
+
+    <div class="breadcrumb">
+        <span>CyberSOC</span>
+        <mat-icon>chevron_right</mat-icon>
+        <strong>Command Center</strong>
+    </div>
+
+    <div class="topbar-actions">
+
+        <button mat-icon-button matTooltip="Search">
+            <mat-icon>search</mat-icon>
+        </button>
+
+        <button mat-icon-button matTooltip="Notifications" [matBadge]="3" matBadgeColor="warn">
+            <mat-icon>notifications_none</mat-icon>
+        </button>
+
+        <div class="environment">
+            <span class="environment-dot"></span>
+            Production
+        </div>
+
+        <button mat-button [matMenuTriggerFor]="profileMenu">
+            <mat-icon>account_circle</mat-icon>
+            SOC Admin
+            <mat-icon>expand_more</mat-icon>
+        </button>
+
+        <mat-menu #profileMenu="matMenu">
+            <button mat-menu-item>
+                <mat-icon>person</mat-icon>
+                My Profile
+            </button>
+            <button mat-menu-item>
+                <mat-icon>settings</mat-icon>
+                Settings
+            </button>
+            <button mat-menu-item>
+                <mat-icon>logout</mat-icon>
+                Logout
+            </button>
+        </mat-menu>
+
+    </div>
+</header>

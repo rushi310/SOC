@@ -1,0 +1,12 @@
+<div class="chart-card">
+    <div class="chart-header">
+        <div>
+            <h3>Alert Trends</h3>
+            <p>Security events over the last 7 days</p>
+        </div>
+        <span class="chart-period">Last 7 days</span>
+    </div>
+    <div class="chart-container">
+        <canvas baseChart [type]="'line'" [data]="lineChartData" [options]="lineChartOptions"></canvas>
+    </div>
+</div>

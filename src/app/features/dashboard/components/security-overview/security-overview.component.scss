@@ -1,0 +1,98 @@
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.metric-card {
+  padding: 20px;
+  background: #111c2e;
+  color: #ffffff;
+  border: 1px solid #25344a;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.metric-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.metric-title {
+  color: #9aa9bd;
+  font-size: 13px;
+}
+
+.metric-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+
+.metric-value {
+  margin-top: 18px;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -1px;
+}
+
+.metric-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 11px;
+}
+
+.metric-description {
+  color: #718096;
+}
+
+.metric-change {
+  font-weight: 600;
+}
+
+.metric-change.up {
+  color: #f59e0b;
+}
+
+.metric-change.down {
+  color: #22c55e;
+}
+
+.cyan .metric-icon {
+  background: #12394c;
+  color: #36c5f0;
+}
+
+.red .metric-icon {
+  background: #451f2b;
+  color: #fb7185;
+}
+
+.orange .metric-icon {
+  background: #45301e;
+  color: #fb923c;
+}
+
+.green .metric-icon {
+  background: #153c32;
+  color: #4ade80;
+}
+
+@media (max-width: 1100px) {
+  .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .metrics-grid {
+    grid-template-columns: 1fr;
+  }
+}
