@@ -1,1 +1,16 @@
-<p>severity-distribution works!</p>
+<div class="severity-card">
+    <div class="severity-header">
+        <div>
+            <h3>Severity Distribution</h3>
+            <p>Alerts grouped by severity level</p>
+        </div>
+        <span class="period-label">last 24 hours</span>
+    </div>
+    <div class="chart-wrapper">
+        <canvas baseChart [type]="'doughnut'" [data]="doughnutChartData" [options]="doughnutChartOptions"></canvas>
+    </div>
+    <div class="severity-summary">
+        <span>Total security alerts</span>
+        <strong>288</strong>
+    </div>
+</div>

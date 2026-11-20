@@ -1,30 +1,44 @@
 <header class="topbar">
 
-    <div class="breadcrumb">
-        <span>CyberSOC</span>
-        <mat-icon>chevron_right</mat-icon>
-        <strong>Command Center</strong>
+    <!-- Left: Breadcrumb -->
+    <div class="topbar-left">
+        <span class="breadcrumb-parent">CyberSOC</span>
+        <mat-icon class="breadcrumb-arrow">chevron_right</mat-icon>
+        <span class="breadcrumb-current">Command Center</span>
     </div>
 
-    <div class="topbar-actions">
+    <!-- Right: Environment and User -->
+    <div class="topbar-right">
 
-        <button mat-icon-button matTooltip="Search">
-            <mat-icon>search</mat-icon>
-        </button>
+        <!-- Environment Menu -->
+        <button mat-button class="environment-button" [matMenuTriggerFor]="environmentMenu">
 
-        <button mat-icon-button matTooltip="Notifications" [matBadge]="3" matBadgeColor="warn">
-            <mat-icon>notifications_none</mat-icon>
-        </button>
-
-        <div class="environment">
-            <span class="environment-dot"></span>
-            Production
-        </div>
-
-        <button mat-button [matMenuTriggerFor]="profileMenu">
-            <mat-icon>account_circle</mat-icon>
-            SOC Admin
+            <span class="status-dot"></span>
+            <span>Production</span>
             <mat-icon>expand_more</mat-icon>
+        </button>
+
+        <mat-menu #environmentMenu="matMenu">
+            <button mat-menu-item>
+                <span class="status-dot"></span>
+                Production
+            </button>
+            <button mat-menu-item>
+                <span class="status-dot staging"></span>
+                Staging
+            </button>
+            <button mat-menu-item>
+                <span class="status-dot development"></span>
+                Development
+            </button>
+        </mat-menu>
+
+        <!-- User Profile -->
+        <button mat-button class="profile-button" [matMenuTriggerFor]="profileMenu">
+
+            <mat-icon class="profile-icon">account_circle</mat-icon>
+            <span>SOC Admin</span>
+            <mat-icon class="profile-arrow">expand_more</mat-icon>
         </button>
 
         <mat-menu #profileMenu="matMenu">
@@ -36,6 +50,7 @@
                 <mat-icon>settings</mat-icon>
                 Settings
             </button>
+            <mat-divider></mat-divider>
             <button mat-menu-item>
                 <mat-icon>logout</mat-icon>
                 Logout

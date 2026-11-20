@@ -1,0 +1,30 @@
+<div class="live-alert-card">
+    <div class="live-alert-header">
+        <div>
+            <h3>Live Alert Monitoring</h3>
+            <p>Continuously monitoring security events</p>
+        </div>
+        <div class="live-status">
+            <div class="live-dot">Live</div>
+        </div>
+    </div>
+    <div class="alert-table">
+        <div class="alert-table-header">
+            <span>SECURITY EVENT</span>
+            <span>SECURITY</span>
+            <span>SOURCE IP</span>
+            <span>DESTINATION IP</span>
+            <span>TIME</span>
+        </div>
+        <div class="alert-row" *ngFor="let alert of alerts; trackBy: trackByAlertId">
+            <span class="alert-title">{{alert.title}}</span>
+            <span class="severity-badge" [ngClass]="alert.severity.toLowerCase()">{{alert.severity}}</span>
+            <span>{{alert.sourceIp}}</span>
+            <span>{{alert.destinationIp}}</span>
+            <span>{{alert.timestamp | date: 'HH:mm:ss'}}</span>
+        </div>
+        <div class="empty-state" *ngIf="alerts.length === 0">
+            Waiting for incoming security events...
+        </div>
+    </div>
+</div>

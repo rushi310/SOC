@@ -17,6 +17,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatButtonModule } from '@angular/material/button';
+import { LiveAlertMonitoringComponent } from './components/live-alert-monitoring/live-alert-monitoring.component';
 
 @NgModule({
   declarations: [
@@ -26,7 +27,8 @@ import { MatButtonModule } from '@angular/material/button';
     SeverityDistributionComponent,
     AnalystWorkloadComponent,
     RecentIncidentsComponent,
-    IntegrationHealthComponent
+    IntegrationHealthComponent,
+    LiveAlertMonitoringComponent
   ],
   imports: [
     CommonModule,

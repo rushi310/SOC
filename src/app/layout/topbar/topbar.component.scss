@@ -1,53 +1,130 @@
 
 .topbar {
-  height: 64px;
+  height: 52px;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  padding: 0 20px;
   background: #111c2e;
-  border-bottom: 1px solid #25344a;
-  color: #d5deeb;
+  border-bottom: 1px solid #26364d;
+  box-sizing: border-box;
+  color: #dce6f5;
 }
 
-.breadcrumb,
-.topbar-actions {
+/* Breadcrumb */
+
+.topbar-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  font-size: 12px;
 }
 
-.breadcrumb {
-  font-size: 13px;
-  color: #8493a9;
+.breadcrumb-parent {
+  color: #8fa4c2;
 }
 
-.breadcrumb mat-icon {
-  font-size: 18px;
+.breadcrumb-arrow {
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+  color: #71839e;
 }
 
-.breadcrumb strong {
+.breadcrumb-current {
   color: #ffffff;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.topbar-actions {
+/* Right Controls */
+
+.topbar-right {
+  display: flex;
+  align-items: center;
   gap: 12px;
 }
 
-.environment {
+.environment-button {
+  min-width: 128px;
+  height: 28px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 11px;
-  background: #17243a;
-  border-radius: 6px;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-radius: 5px;
+  background: #19263a;
+  color: #dce6f5;
   font-size: 11px;
+  line-height: 28px;
 }
 
-.environment-dot {
+.environment-button mat-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  margin-left: 8px;
+}
+
+.status-dot {
+  display: inline-block;
   width: 7px;
   height: 7px;
+  min-width: 7px;
   border-radius: 50%;
-  background: #22c55e;
+  background: #20c879;
+  margin-right: 7px;
+}
+
+.status-dot.staging {
+  background: #f59e0b;
+}
+
+.status-dot.development {
+  background: #3b82f6;
+}
+
+/* User Profile */
+
+.profile-button {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  color: #dce6f5;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.profile-icon {
+  margin-right: 5px;
+  font-size: 19px;
+  width: 19px;
+  height: 19px;
+}
+
+.profile-arrow {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+}
+
+/* Responsive */
+
+@media (max-width: 600px) {
+  .topbar {
+    padding: 0 10px;
+  }
+
+  .topbar-right {
+    gap: 4px;
+  }
+
+  .environment-button {
+    min-width: auto;
+  }
+
+  .breadcrumb-parent {
+    display: none;
+  }
 }
