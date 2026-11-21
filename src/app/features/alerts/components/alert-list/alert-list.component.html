@@ -1,1 +1,30 @@
-<p>alert-list works!</p>
+<div class="alert-page">
+    <div class="page-header">
+        <h1>Alert Operations</h1>
+        <p>Monitor, investigate and manage security alerts.</p>
+    </div>
+    <div class="alert-count">
+        Total Alerts{{filteredAlerts.length}}
+    </div>
+</div>
+
+<div class="filter-card">
+    <div class="search-box">
+        <mat-icon>search</mat-icon>
+        <input type="text" placeholder="Search by alert, ID or IP address..." (input)="onSearch($event)">
+    </div>
+    <select (change)="onSeverityChange($event)">
+        <option value="All">All Severitites</option>
+        <option value="Critical">Critical</option>
+        <option value="High">High</option>
+        <option value="Medium">Medium</option>
+        <option value="Low">Low</option>
+    </select>
+    <select (change)="onStatusChange($event)">
+        <option value="All">All Statuses</option>
+        <option value="New">New</option>
+        <option value="In Progress">In Progress</option>
+        <option value="Escalated">Escalated</option>
+        <option value="Closed">Closed</option>
+    </select>
+</div>

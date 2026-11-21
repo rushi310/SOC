@@ -1,41 +1,32 @@
-
 <aside class="sidebar">
-
   <div class="brand">
     <div class="brand-icon">
       <mat-icon>security</mat-icon>
     </div>
-
     <div class="brand-info">
       <h2>CyberSOC</h2>
       <span>COMMAND CENTER</span>
     </div>
   </div>
-
   <div class="workspace">
     <span class="workspace-label">WORKSPACE</span>
-    <div class="workspace-name">
+    <div class="workspace-name">  
       <mat-icon>domain</mat-icon>
       <span>Enterprise SOC</span>
       <mat-icon class="expand-icon">expand_more</mat-icon>
     </div>
   </div>
-
   <nav class="navigation">
     <span class="nav-heading">OPERATIONS</span>
-
     <a
       *ngFor="let item of navigationItems"
       [routerLink]="item.route"
       [class.active]="isActive(item.route)"
       class="nav-item">
-
       <mat-icon>{{ item.icon }}</mat-icon>
       <span>{{ item.label }}</span>
-
     </a>
   </nav>
-
   <div class="sidebar-footer">
     <div class="system-status">
       <span class="status-dot"></span>
@@ -43,5 +34,4 @@
     </div>
     <span class="version">CyberSOC Enterprise v1.0</span>
   </div>
-
 </aside>
