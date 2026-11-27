@@ -22,7 +22,16 @@ public final class Permissions {
     public static final String INTEL_READ = "intel.read";
     /** Added by V6: curate indicators, actors, campaigns and reports; run enrichment. */
     public static final String INTEL_MANAGE = "intel.manage";
+    /** Added by V7: view hunts, runs and the hunting dashboard. */
+    public static final String HUNTS_READ = "hunts.read";
+    /** Added by V7: create and run hunts, query telemetry, act on findings. */
+    public static final String HUNTS_MANAGE = "hunts.manage";
+    /** Added by V7: view detection rules, versions, tests and ATT&CK coverage. */
+    public static final String DETECTIONS_READ = "detections.read";
+    /** Added by V7: author, version and test detection rules. */
+    public static final String DETECTIONS_MANAGE = "detections.manage";
     public static final String PLAYBOOKS_APPROVE = "playbooks.approve";
+    /** Deploy, enable and disable detection rules (from V2). */
     public static final String DETECTIONS_DEPLOY = "detections.deploy";
     public static final String USERS_MANAGE = "users.manage";
     public static final String AUDIT_READ = "audit.read";
