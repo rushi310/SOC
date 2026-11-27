@@ -60,6 +60,34 @@ management:
     java:
       enabled: true
 
+cybersoc:
+  # Resolved strictly at startup by RequiredConfigurationCheck: a missing or empty value stops the app and
+  # names the variable. Profile files replace this list.
+  required-config:
+    - spring.datasource.url
+    - spring.datasource.username
+    - spring.datasource.password
+    - cybersoc.security.jwt.secret
+  security:
+    jwt:
+      # HS256 signing key, at least 32 bytes. Always from the JWT_SECRET environment variable (no default).
+      secret: ${JWT_SECRET}
+      issuer: cybersoc-api
+      access-token-ttl: 15m
+    refresh-token:
+      cookie-name: cs_refresh
+      cookie-secure: true          # cookie only sent over HTTPS
+      idle-ttl: 7d                 # each refresh token expires after 7 days unused
+      absolute-ttl: 30d            # a login session can never last longer than 30 days
+      reuse-grace-period: 10s      # tolerate two tabs refreshing at the same moment
+    login:
+      max-failed-attempts: 5
+      lockout-duration: 15m
+      rate-limit-per-minute: 10    # per client IP
+    bcrypt-strength: 12
+    cors:
+      allowed-origins: []          # same-origin by default (dev proxy / Nginx)
+
 springdoc:
   api-docs:
     path: /v3/api-docs

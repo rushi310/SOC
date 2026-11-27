@@ -1,0 +1,91 @@
+# CyberSOC Enterprise: Security Design
+
+> Status: Batch 2 (authentication, RBAC, audit). Hardening items still open are listed at the end.
+
+## 1. Threat model in one table
+
+| Threat | Control | Where |
+|---|---|---|
+| Password database leak | BCrypt cost 12, unique salt per user; plaintext never stored or logged (`LoginRequest.toString()` masks it) | `SecurityConfig.passwordEncoder`, `AuthDtos` |
+| Online password guessing (one account) | 5 consecutive failures → 15 min lockout; row lock (`SELECT … FOR UPDATE`) so parallel guesses cannot race the counter | `User.registerFailedLogin`, `UserRepository.findForLogin` |
+| Password spraying (many accounts, one client) | 10 login attempts / minute / IP → `429` | `LoginRateLimiter` |
+| Account enumeration | Same `401 INVALID_CREDENTIALS` for unknown, wrong, disabled and locked; a dummy BCrypt compare equalises timing | `AuthService.login` |
+| XSS stealing credentials | Access token held only in memory (not web storage); refresh token in an `HttpOnly` cookie JavaScript cannot read | `AuthService` (Angular), `RefreshCookies` |
+| Stolen refresh token | Rotation on every use; reuse of a rotated token revokes the whole login family; only the SHA-256 hash is stored; 7-day idle and 30-day absolute expiry | `AuthService.refresh`, `RefreshSession` |
+| CSRF on cookie-authenticated endpoints | `SameSite=Strict` + `Path=/api/v1/auth` cookie, plus double-submit CSRF token (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header) on `/auth/refresh` and `/auth/logout` | `SecurityConfig` |
+| CSRF on the rest of the API | Not applicable: authenticated by the `Authorization` header, which browsers never attach automatically | |
+| Forged or tampered JWT | HS256 signature, issuer, expiry (30 s skew) and required `tid` claim validated on every request | `JwtConfig.jwtDecoder` |
+| Privilege escalation | Default-deny filter chain + `@PreAuthorize` permission checks on every protected operation; Angular guards are UX only | `SecurityConfig`, controllers |
+| Cross-tenant data access | Tenant id comes only from the verified JWT (`CurrentUser.tenantId`) and is a bound parameter in every query | `CurrentUserProvider`, `AuditLogController` |
+| SQL injection | JPA / named parameters only; no user input concatenated into SQL | repositories |
+| Information leakage in errors | RFC 7807 bodies with a generic message for 500s; stack traces and messages never returned | `GlobalExceptionHandler`, `server.error.*` |
+| Open redirect after login | `returnUrl` accepted only if it is an internal path (`/…`, not `//…`, `/\…`) | `LoginComponent.returnUrl` |
+| Cross-origin abuse | CORS allow-list empty by default (same-origin via dev proxy / Nginx) | `SecurityConfig.corsConfigurationSource` |
+| Clickjacking / sniffing / referrer leaks | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` | Spring Security headers |
+| Log injection | `X-Request-Id` accepted only if it matches `[A-Za-z0-9-]{8,64}` | `CorrelationIdFilter` |
+| Secrets in Git | No profile has secret defaults: `JWT_SECRET` from the environment; DB password and demo password from the git-ignored `.env` (local) or the environment; startup fails fast when one is missing. No password or password hash is committed (the seed hashes `DEMO_USER_PASSWORD` at migration time) | `application*.yml`, `R__02_demo_users.sql` |
+
+## 2. Token lifecycle
+
+```
+Browser (Angular)                         API                                   PostgreSQL
+─────────────────                         ───                                   ──────────
+POST /auth/login {email,pw} ───────────▶  verify BCrypt, lockout, rate limit
+                                          new family F, token R1 ─────────────▶ refresh_sessions(hash(R1), F)
+◀── 200 {accessToken A1, user}            Set-Cookie cs_refresh=R1 (HttpOnly, SameSite=Strict, Path=/api/v1/auth)
+A1 kept in memory only
+
+GET /dashboard/summary  Authorization: Bearer A1 ──▶ JWT verified, perms → @PreAuthorize
+
+(15 min later) GET … → 401 TOKEN_EXPIRED
+AuthInterceptor → POST /auth/refresh  cookie R1 + X-XSRF-TOKEN ──▶ lock row hash(R1)
+                                          R1 → ROTATED (replaced_by R2) ────────▶ insert hash(R2), same F
+◀── 200 {accessToken A2}  Set-Cookie R2
+retry original request with A2
+
+Attacker replays R1 later ───────────────▶ R1 already ROTATED, outside 10 s grace
+                                          → revoke ALL of family F (REUSE_DETECTED), audit
+◀── 401 INVALID_REFRESH_TOKEN             legitimate R2 is dead too → user signs in again
+```
+
+**Grace window (10 s):** two browser tabs refreshing at the same moment both send R1. The second sees R1 rotated
+seconds ago and gets a plain 401 without burning the family; the browser cookie jar already holds R2.
+
+**Page reload:** the in-memory access token is lost by design. `APP_INITIALIZER` calls `/auth/refresh`; the
+HttpOnly cookie restores the session silently, or the app starts signed out.
+
+## 3. Authorization model
+- **Roles** (8) bundle **permissions** (13); users get permissions only through roles. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
+- Permissions travel in the JWT `perms` claim, so authorization needs no database call per request.
+  **Trade-off:** a role change takes effect at the user's next refresh (≤ 15 minutes). Disabling a user takes effect
+  at the next refresh too: the refresh is refused and the family revoked.
+- Backend: `@PreAuthorize("hasAuthority('dashboard.read')")`. A denial returns `403 FORBIDDEN` (Problem Details) and
+  writes an `AUTHZ_ACCESS_DENIED` audit row.
+- Frontend: `AuthGuard` (signed in?), `PermissionGuard` (route `data.permissions`), `*appHasPermission` (hide controls).
+  These only shape the UI; the API makes the decision.
+
+## 4. Audit log
+Append-only `audit_logs` rows for: `AUTH_LOGIN` (success/failure + reason), `AUTH_ACCOUNT_LOCKED`, `AUTH_LOGOUT`,
+`AUTH_REFRESH_TOKEN_REUSE`, `AUTHZ_ACCESS_DENIED`. Each row carries tenant, actor, IP, user agent and the request
+`traceId`. Readable via `GET /api/v1/audit-logs` (`audit.read`), tenant-scoped.
+
+## 5. Secrets and local configuration
+| Value | Local development | Tests | Production |
+|---|---|---|---|
+| Database password | `POSTGRES_PASSWORD` in git-ignored `infrastructure/docker/.env` (read by Compose and imported by the `local` profile); `DB_PASSWORD` env var overrides | Testcontainers generates its own | `DB_PASSWORD` env var / secret store |
+| JWT signing key | `JWT_SECRET` environment variable, ≥ 32 random bytes | Dedicated test-only key in `src/test/resources` (never packaged in the jar) | `JWT_SECRET` env var / secret store |
+| Demo user password | `DEMO_USER_PASSWORD` in `.env`; the seed stores only `crypt(…, gen_salt('bf', 12))` | Random per run (`${random.uuid}`) | Not applicable: seeds are never loaded |
+| Test fixture passwords | n/a | Generated per run (`AbstractIntegrationTest.PASSWORD`, login spec) | n/a |
+
+`.env.example` holds placeholders only. Both `.env` paths are in `.gitignore`. Before each commit the working tree
+is scanned for keys, tokens, password assignments and BCrypt hashes.
+
+## 6. Open items (scheduled)
+| Item | Phase |
+|---|---|
+| Rate limiter is in-memory per instance; move to Redis/ingress when running several replicas | 15 |
+| Forgot/reset password, registration, account activation (need e-mail delivery) | 13 |
+| Content-Security-Policy for the SPA (set by Nginx) and HSTS at the TLS terminator | 15 |
+| Restrict `/actuator/prometheus` to the monitoring network (currently requires authentication, so it cannot be scraped yet) | 15 |
+| Key rotation for `JWT_SECRET` (support two verification keys during rollover) | 14 |
+| MFA | 14 |

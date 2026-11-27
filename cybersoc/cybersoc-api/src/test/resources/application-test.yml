@@ -1,0 +1,26 @@
+# Profile for integration tests (@ActiveProfiles("test")). The datasource comes from
+# Testcontainers via @ServiceConnection. This file lives in src/test/resources, so it is never
+# packaged into the application jar and cannot leak into a runtime profile.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+    ignore-migration-patterns: "*:missing"
+    placeholders:
+      demo_password: ${random.uuid}  # generated per run; tests never sign in as a demo user
+
+cybersoc:
+  # The datasource comes from Testcontainers (@ServiceConnection), not from properties.
+  required-config:
+    - cybersoc.security.jwt.secret
+    - spring.flyway.placeholders.demo_password
+  security:
+    jwt:
+      # Dedicated TEST-ONLY signing key. Only valid against throwaway Testcontainers databases.
+      secret: test-only-secret-0123456789abcdef0123456789abcdef
+    refresh-token:
+      cookie-secure: true          # assert production cookie attributes in tests
+    bcrypt-strength: 4             # fast hashing for test fixtures (seed hashes keep cost 12)
+
+logging:
+  level:
+    com.cybersoc: INFO

@@ -1,81 +1,91 @@
 package com.cybersoc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.cybersoc.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 
 /**
  * Full-stack smoke test against a real PostgreSQL in Docker (Testcontainers).
- * Proves: the app boots, Flyway migrates, Hibernate validates the schema,
- * the local seed loads and the HTTP endpoints respond.
- *
- * <p>Named *IT so it runs in `mvn verify` (Failsafe), not in the fast `mvn test` cycle.
+ * Proves: the app boots, Flyway migrates, Hibernate validates the schema, seeds load, HTTP works.
  */
-@Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class CybersocApiApplicationIT {
-
-    // Same major version as infrastructure/docker/docker-compose.yml.
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
-
-    @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
-    private TestRestTemplate http;
+class CybersocApiApplicationIT extends AbstractIntegrationTest {
 
     @Test
-    void flywayAppliesMigrationsAndLocalSeed() {
-        Integer applied = jdbc.queryForObject(
-                "SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class);
-        String tenant = jdbc.queryForObject(
-                "SELECT name FROM tenants WHERE slug = 'enterprise-soc'", String.class);
+    void flywayAppliesAllMigrationsAndSeeds() {
+        Integer versioned = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class);
+        String tenant = jdbc.queryForObject("SELECT name FROM tenants WHERE slug = 'enterprise-soc'", String.class);
+        Integer demoUsers = jdbc.queryForObject("SELECT count(*) FROM users WHERE email LIKE '%@cybersoc.example'",
+                Integer.class);
 
-        assertThat(applied).isGreaterThanOrEqualTo(2); // V1 + R__demo_tenant
+        assertThat(versioned).isGreaterThanOrEqualTo(2);
         assertThat(tenant).isEqualTo("Enterprise SOC (Demo)");
+        assertThat(demoUsers).isEqualTo(12);
     }
 
     @Test
-    void tenantSlugCheckConstraintRejectsInvalidValues() {
-        org.junit.jupiter.api.Assertions.assertThrows(
-                org.springframework.dao.DataIntegrityViolationException.class,
+    void everyRoleHasDashboardAccessAndOnlyOwnerHasEverything() {
+        Integer rolesWithDashboard = jdbc.queryForObject("""
+                SELECT count(DISTINCT rp.role_id) FROM role_permissions rp
+                JOIN permissions p ON p.id = rp.permission_id WHERE p.code = 'dashboard.read'
+                """, Integer.class);
+        Integer ownerPermissions = jdbc.queryForObject("""
+                SELECT count(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id
+                WHERE r.code = 'PLATFORM_OWNER'
+                """, Integer.class);
+        Integer allPermissions = jdbc.queryForObject("SELECT count(*) FROM permissions", Integer.class);
+
+        assertThat(rolesWithDashboard).isEqualTo(8);
+        assertThat(ownerPermissions).isEqualTo(allPermissions);
+    }
+
+    @Test
+    void schemaConstraintsRejectInvalidData() {
+        assertThrows(DataIntegrityViolationException.class,
                 () -> jdbc.update("INSERT INTO tenants (slug, name) VALUES ('Not A Slug!', 'x')"));
     }
 
     @Test
-    void healthEndpointReportsUp() {
-        ResponseEntity<String> response = http.getForEntity("/actuator/health", String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("\"status\":\"UP\"");
+    void healthEndpointIsPublicAndUp() throws Exception {
+        mvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
     }
 
     @Test
-    void systemInfoEndpointResponds() {
-        ResponseEntity<String> response = http.getForEntity("/api/v1/system/info", String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("CyberSOC Enterprise API");
-        assertThat(response.getHeaders().getFirst("X-Request-Id")).isNotBlank();
+    void systemInfoIsPublicAndCarriesTraceHeaderAndSecurityHeaders() throws Exception {
+        mvc.perform(get("/api/v1/system/info"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("CyberSOC Enterprise API"))
+                .andExpect(header().exists("X-Request-Id"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, org.hamcrest.Matchers.containsString("no-store")));
     }
 
     @Test
-    void unknownRouteReturnsProblemDetails() {
-        ResponseEntity<String> response = http.getForEntity("/api/v1/does-not-exist", String.class);
+    void unknownRouteIsDeniedToAnonymousCallers() throws Exception {
+        // Default deny: unauthenticated callers cannot even probe which routes exist.
+        mvc.perform(get("/api/v1/does-not-exist"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(response.getBody()).contains("\"code\":\"HTTP_404\"");
+    @Test
+    void unknownRouteReturns404ProblemDetailsWhenAuthenticated() throws Exception {
+        String token = accessToken(newUser(newTenant(), "AUDITOR"));
+
+        mvc.perform(get("/api/v1/does-not-exist").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("HTTP_404"));
     }
 }

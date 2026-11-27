@@ -1,0 +1,64 @@
+# CyberSOC Enterprise: API Specification (v1)
+
+Base path `/api/v1`. JSON. Live OpenAPI docs: `http://localhost:8080/swagger-ui.html` (local profile).
+
+## Conventions
+- **Auth:** `Authorization: Bearer <access JWT>` on every protected endpoint.
+- **Success:** the DTO directly; lists use `PageResponse { content, page, size, totalElements, totalPages }`.
+- **Errors:** RFC 7807 `application/problem+json` with `code`, `traceId` and optional `errors[]`.
+- **Trace:** every response carries `X-Request-Id`.
+
+| Status | `code` values |
+|---|---|
+| 400 | `VALIDATION_FAILED`, `MALFORMED_REQUEST` |
+| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN` |
+| 403 | `FORBIDDEN` (missing permission), `CSRF_REJECTED` |
+| 404 | `RESOURCE_NOT_FOUND`, `HTTP_404` |
+| 429 | `RATE_LIMITED` |
+| 500 | `INTERNAL_ERROR` |
+
+## Authentication: `/api/v1/auth`
+
+| Method | Path | Auth | CSRF | Description |
+|---|---|---|---|---|
+| GET | `/auth/csrf` | none | n/a | Issues the `XSRF-TOKEN` cookie (readable by JS) |
+| POST | `/auth/login` | none | no | Email + password → access token + refresh cookie. Rate-limited per IP |
+| POST | `/auth/refresh` | refresh cookie | **yes** | Rotates the refresh cookie, returns a new access token |
+| POST | `/auth/logout` | refresh cookie | **yes** | Revokes the refresh session, clears the cookie. `204` |
+| GET | `/auth/me` | bearer | n/a | Current user profile |
+
+**Login request**
+```json
+{ "email": "tier1@cybersoc.example", "password": "…" }
+```
+**Login / refresh response** `200`
+```json
+{
+  "accessToken": "eyJ…", "tokenType": "Bearer", "expiresIn": 900,
+  "user": {
+    "id": "…", "tenantId": "…", "email": "tier1@cybersoc.example", "displayName": "Jordan Kim",
+    "roles": ["TIER1_ANALYST"], "permissions": ["alerts.assign", "alerts.close", "alerts.read", "dashboard.read", "…"]
+  }
+}
+```
+plus `Set-Cookie: cs_refresh=<opaque>; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict; Max-Age=604800`.
+
+**Failure behaviour**
+- Wrong password, unknown email, disabled or locked account → the same `401 INVALID_CREDENTIALS`
+  ("Invalid email or password."), so attackers cannot discover which accounts exist. The real reason is in `audit_logs`.
+- 5 consecutive failures lock the account for 15 minutes. More than 10 login attempts per minute from one IP → `429 RATE_LIMITED`.
+- Refresh with a missing, expired or revoked cookie → `401 INVALID_REFRESH_TOKEN` and the cookie is cleared.
+
+**Access token claims:** `iss=cybersoc-api`, `sub`=user id, `tid`=tenant id, `email`, `name`, `roles[]`, `perms[]`, `iat`, `exp` (15 min).
+HS256, signed with `JWT_SECRET` (≥ 32 bytes, environment only in prod).
+
+## Audit: `/api/v1/audit-logs`
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/audit-logs?page=0&size=20` | `audit.read` | Tenant's audit events, newest first (`size` ≤ 100) |
+
+## System
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/system/info` | none | API name, version, environment |
+| GET | `/actuator/health`, `/actuator/health/{liveness,readiness}`, `/actuator/info` | none | Probes |

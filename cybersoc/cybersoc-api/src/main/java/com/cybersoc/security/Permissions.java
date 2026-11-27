@@ -1,0 +1,25 @@
+package com.cybersoc.security;
+
+/**
+ * Permission codes, matching the {@code permissions} table seeded by V2.
+ * Constants (not strings scattered through the code) so @PreAuthorize expressions are typo-proof:
+ * {@code @PreAuthorize("hasAuthority('" + Permissions.DASHBOARD_READ + "')")}.
+ */
+public final class Permissions {
+
+    public static final String DASHBOARD_READ = "dashboard.read";
+    public static final String ALERTS_READ = "alerts.read";
+    public static final String ALERTS_ASSIGN = "alerts.assign";
+    public static final String ALERTS_CLOSE = "alerts.close";
+    public static final String INCIDENTS_READ = "incidents.read";
+    public static final String INCIDENTS_UPDATE = "incidents.update";
+    public static final String INCIDENTS_CONTAIN = "incidents.contain";
+    public static final String INVESTIGATIONS_READ = "investigations.read";
+    public static final String INTEL_READ = "intel.read";
+    public static final String PLAYBOOKS_APPROVE = "playbooks.approve";
+    public static final String DETECTIONS_DEPLOY = "detections.deploy";
+    public static final String USERS_MANAGE = "users.manage";
+    public static final String AUDIT_READ = "audit.read";
+
+    private Permissions() {}
+}

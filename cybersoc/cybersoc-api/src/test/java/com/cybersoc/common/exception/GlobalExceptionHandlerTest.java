@@ -16,9 +16,14 @@ import jakarta.validation.constraints.NotNull;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.ProbeController.class)
 @Import(GlobalExceptionHandlerTest.ProbeController.class) // filters such as CorrelationIdFilter are auto-included
+@ActiveProfiles("test") // never read a developer's local .env during tests
 class GlobalExceptionHandlerTest {
 
     @Autowired
@@ -93,7 +99,23 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("HTTP_405"));
     }
 
+    @Test
+    void accessDeniedFromMethodSecurityBecomes403NotA500() throws Exception {
+        mvc.perform(get("/probe/denied"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
     // ---- test fixtures -------------------------------------------------------------
+
+    /** This slice tests the error contract, not authorization, so allow every request through. */
+    @TestConfiguration
+    static class PermitAllSecurity {
+        @Bean
+        SecurityFilterChain permitAll(HttpSecurity http) throws Exception {
+            return http.csrf(csrf -> csrf.disable()).authorizeHttpRequests(a -> a.anyRequest().permitAll()).build();
+        }
+    }
 
     record CreateAlertRequest(@NotBlank String title, @NotNull String severity) {}
 
@@ -113,6 +135,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/probe/conflict")
         void conflict() {
             throw new BusinessException(HttpStatus.CONFLICT, "ALERT_ALREADY_CLOSED", "The alert is already closed.");
+        }
+
+        @GetMapping("/probe/denied")
+        void denied() {
+            throw new org.springframework.security.access.AccessDeniedException("no permission");
         }
 
         @GetMapping("/probe/boom")

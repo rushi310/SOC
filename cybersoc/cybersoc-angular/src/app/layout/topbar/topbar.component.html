@@ -1,61 +1,55 @@
 <header class="topbar">
 
-    <!-- Left: Breadcrumb -->
+    <!-- Left: mobile menu + breadcrumb -->
     <div class="topbar-left">
-        <span class="breadcrumb-parent">CyberSOC</span>
-        <mat-icon class="breadcrumb-arrow">chevron_right</mat-icon>
-        <span class="breadcrumb-current">Command Center</span>
+        <button mat-icon-button class="menu-button" type="button" aria-label="Open navigation" (click)="menuToggle.emit()">
+            <mat-icon>menu</mat-icon>
+        </button>
+        <nav aria-label="Breadcrumb" class="breadcrumb">
+            <span class="breadcrumb-parent">CyberSOC</span>
+            <mat-icon class="breadcrumb-arrow">chevron_right</mat-icon>
+            <span class="breadcrumb-current" aria-current="page">{{ breadcrumb$ | async }}</span>
+        </nav>
     </div>
 
-    <!-- Right: Environment and User -->
+    <!-- Right: environment and user -->
     <div class="topbar-right">
 
-        <!-- Environment Menu -->
-        <button mat-button class="environment-button" [matMenuTriggerFor]="environmentMenu">
-
+        <!-- Environment selector: display only until multi-environment support (Phase 13). -->
+        <button mat-button class="environment-button" [matMenuTriggerFor]="environmentMenu"
+                matTooltip="Environment switching arrives with tenant administration (Phase 13)">
             <span class="status-dot"></span>
             <span>Production</span>
             <mat-icon>expand_more</mat-icon>
         </button>
 
         <mat-menu #environmentMenu="matMenu">
-            <button mat-menu-item>
+            <button mat-menu-item disabled>
                 <span class="status-dot"></span>
                 Production
             </button>
-            <button mat-menu-item>
-                <span class="status-dot staging"></span>
-                Staging
-            </button>
-            <button mat-menu-item>
-                <span class="status-dot development"></span>
-                Development
-            </button>
         </mat-menu>
 
-        <!-- User Profile -->
-        <button mat-button class="profile-button" [matMenuTriggerFor]="profileMenu">
+        <ng-container *ngIf="user$ | async as user">
+            <button mat-button class="profile-button" [matMenuTriggerFor]="profileMenu" aria-label="User menu">
+                <mat-icon class="profile-icon">account_circle</mat-icon>
+                <span class="profile-name">{{ user.displayName }}</span>
+                <mat-icon class="profile-arrow">expand_more</mat-icon>
+            </button>
 
-            <mat-icon class="profile-icon">account_circle</mat-icon>
-            <span>SOC Admin</span>
-            <mat-icon class="profile-arrow">expand_more</mat-icon>
-        </button>
-
-        <mat-menu #profileMenu="matMenu">
-            <button mat-menu-item>
-                <mat-icon>person</mat-icon>
-                My Profile
-            </button>
-            <button mat-menu-item>
-                <mat-icon>settings</mat-icon>
-                Settings
-            </button>
-            <mat-divider></mat-divider>
-            <button mat-menu-item>
-                <mat-icon>logout</mat-icon>
-                Logout
-            </button>
-        </mat-menu>
+            <mat-menu #profileMenu="matMenu">
+                <div class="profile-summary" mat-menu-item disabled>
+                    <strong>{{ user.displayName }}</strong>
+                    <small>{{ user.email }}</small>
+                    <small class="role">{{ roleLabel(user) }}</small>
+                </div>
+                <mat-divider></mat-divider>
+                <button mat-menu-item (click)="logout()" [disabled]="signingOut">
+                    <mat-icon>logout</mat-icon>
+                    Sign out
+                </button>
+            </mat-menu>
+        </ng-container>
 
     </div>
 </header>

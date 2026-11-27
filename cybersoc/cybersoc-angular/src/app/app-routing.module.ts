@@ -1,59 +1,77 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
-import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
 
+import { Permission } from './core/auth/auth.models';
+import { AuthGuard } from './core/guards/auth.guard';
+import { PermissionGuard } from './core/guards/permission.guard';
+import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
+import { ForbiddenComponent } from './shared/components/forbidden/forbidden.component';
+
+/**
+ * `data.breadcrumb` feeds the topbar breadcrumb; `data.permissions` feeds PermissionGuard
+ * (the user needs ANY of them). Guards are UX: the API enforces the same permissions.
+ */
 const routes: Routes = [
+  {
+    path: 'login',
+    loadChildren: () => import('./features/auth/auth.module').then((m) => m.AuthModule)
+  },
   {
     path: '',
     component: MainLayoutComponent,
+    canActivate: [AuthGuard],
+    canActivateChild: [AuthGuard],
     children: [
-      {
-        path:'',
-        redirectTo:'dashboard',
-        pathMatch:'full'
-      },
+      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       {
         path: 'dashboard',
-        loadChildren: () =>
-          import('./features/dashboard/dashboard.module').then(
-            (m) => m.DashboardModule,
-          ),
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Command Center', permissions: [Permission.DashboardRead] },
+        title: 'Command Center · CyberSOC',
+        loadChildren: () => import('./features/dashboard/dashboard.module').then((m) => m.DashboardModule)
       },
       {
         path: 'alerts',
-        loadChildren: () =>
-          import('./features/alerts/alerts.module').then((m) => m.AlertsModule),
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Alert Operations', permissions: [Permission.AlertsRead] },
+        title: 'Alert Operations · CyberSOC',
+        loadChildren: () => import('./features/alerts/alerts.module').then((m) => m.AlertsModule)
       },
       {
         path: 'incidents',
-        loadChildren: () =>
-          import('./features/incidents/incidents.module').then(
-            (m) => m.IncidentsModule,
-          ),
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Incident Response', permissions: [Permission.IncidentsRead] },
+        title: 'Incident Response · CyberSOC',
+        loadChildren: () => import('./features/incidents/incidents.module').then((m) => m.IncidentsModule)
       },
       {
         path: 'investigations',
-        loadChildren: () =>
-          import('./features/investigations/investigations.module').then(
-            (m) => m.InvestigationsModule,
-          ),
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Investigations', permissions: [Permission.InvestigationsRead] },
+        title: 'Investigations · CyberSOC',
+        loadChildren: () => import('./features/investigations/investigations.module').then((m) => m.InvestigationsModule)
       },
       {
         path: 'threat-intelligence',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Threat Intelligence', permissions: [Permission.IntelRead] },
+        title: 'Threat Intelligence · CyberSOC',
         loadChildren: () =>
-          import('./features/threat-intelligence/threat-intelligence.module').then(
-            (m) => m.ThreatIntelligenceModule),
+          import('./features/threat-intelligence/threat-intelligence.module').then((m) => m.ThreatIntelligenceModule)
       },
+      {
+        path: 'forbidden',
+        component: ForbiddenComponent,
+        data: { breadcrumb: 'Access denied' },
+        title: 'Access denied · CyberSOC'
+      }
     ]
   },
-  {
-    path: '**',
-    redirectTo: 'dashboard',
-  },
+  { path: '**', redirectTo: 'dashboard' }
 ];
 
 @NgModule({
   imports: [RouterModule.forRoot(routes)],
-  exports: [RouterModule],
+  exports: [RouterModule]
 })
-export class AppRoutingModule { }
+export class AppRoutingModule {}

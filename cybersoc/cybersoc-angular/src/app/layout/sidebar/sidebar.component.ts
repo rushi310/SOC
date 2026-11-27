@@ -1,30 +1,30 @@
-import { Component } from '@angular/core';
-import { Router } from "@angular/router";
+import { ChangeDetectionStrategy, Component, EventEmitter, Output } from '@angular/core';
+
+import { Permission } from '../../core/auth/auth.models';
 
 interface NavigationItem {
   label: string;
   icon: string;
-  route: string
+  route: string;
+  /** Shown only to users holding this permission (UX; the API enforces it too). */
+  permission: string;
 }
 
 @Component({
   selector: 'app-sidebar',
   templateUrl: './sidebar.component.html',
-  styleUrls: ['./sidebar.component.scss']
+  styleUrls: ['./sidebar.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SidebarComponent {
-  navigationItems: NavigationItem[] = [
-    { label: 'Command Center', icon: 'dashboard', route: '/dashboard' },
-    { label: 'Alert Operations', icon: 'notifications_active', route: '/alerts' },
-    { label: 'Incident Response', icon: 'crisis_alert', route: '/incidents' },
-    { label: 'Investigations', icon: 'search', route: '/investigations' },
-    { label: 'Threat Intelligence', icon: 'travel_explore', route: '/threat-intelligence' }
+  /** Emitted when a link is clicked, so the mobile drawer can close. */
+  @Output() readonly navigated = new EventEmitter<void>();
+
+  readonly navigationItems: NavigationItem[] = [
+    { label: 'Command Center', icon: 'dashboard', route: '/dashboard', permission: Permission.DashboardRead },
+    { label: 'Alert Operations', icon: 'notifications_active', route: '/alerts', permission: Permission.AlertsRead },
+    { label: 'Incident Response', icon: 'crisis_alert', route: '/incidents', permission: Permission.IncidentsRead },
+    { label: 'Investigations', icon: 'search', route: '/investigations', permission: Permission.InvestigationsRead },
+    { label: 'Threat Intelligence', icon: 'travel_explore', route: '/threat-intelligence', permission: Permission.IntelRead }
   ];
-  constructor(public router: Router) { }
-
-  isActive(route: string):boolean{
-    return this.router.url === route || 
-      this.router.url.startsWith(route + '/');
-  }
-
 }

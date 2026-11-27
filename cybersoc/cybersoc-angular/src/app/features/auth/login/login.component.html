@@ -1,0 +1,55 @@
+<main class="login-page">
+    <section class="login-card" aria-labelledby="login-title">
+        <header class="brand">
+            <div class="brand-icon"><mat-icon>security</mat-icon></div>
+            <div>
+                <h1 id="login-title">CyberSOC</h1>
+                <span>COMMAND CENTER</span>
+            </div>
+        </header>
+
+        <h2>Sign in to your workspace</h2>
+
+        <div class="banner banner--info" *ngIf="infoMessage" role="status">
+            <mat-icon>info</mat-icon>{{ infoMessage }}
+        </div>
+        <div class="banner banner--error" *ngIf="errorMessage" role="alert">
+            <mat-icon>error_outline</mat-icon>{{ errorMessage }}
+        </div>
+
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+            <mat-form-field appearance="outline">
+                <mat-label>Work email</mat-label>
+                <input matInput formControlName="email" type="email" autocomplete="username" required>
+                <mat-error *ngIf="form.controls.email.hasError('required')">Email is required.</mat-error>
+                <mat-error *ngIf="form.controls.email.hasError('email')">Enter a valid email address.</mat-error>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+                <mat-label>Password</mat-label>
+                <input matInput formControlName="password" [type]="hidePassword ? 'password' : 'text'"
+                       autocomplete="current-password" required>
+                <button mat-icon-button matSuffix type="button" (click)="hidePassword = !hidePassword"
+                        [attr.aria-label]="hidePassword ? 'Show password' : 'Hide password'">
+                    <mat-icon>{{ hidePassword ? 'visibility' : 'visibility_off' }}</mat-icon>
+                </button>
+                <mat-error *ngIf="form.controls.password.hasError('required')">Password is required.</mat-error>
+            </mat-form-field>
+
+            <button mat-flat-button color="primary" type="submit" class="submit" [disabled]="submitting">
+                <mat-spinner *ngIf="submitting" diameter="18" strokeWidth="2"></mat-spinner>
+                <span>{{ submitting ? 'Signing in...' : 'Sign in' }}</span>
+            </button>
+        </form>
+
+        <details class="demo" *ngIf="demoAccounts.length">
+            <summary>Local demo accounts (password: <code>DEMO_USER_PASSWORD</code> from your <code>.env</code>)</summary>
+            <ul>
+                <li *ngFor="let account of demoAccounts">
+                    <button type="button" (click)="useDemoAccount(account.email)">{{ account.email }}</button>
+                    <span>{{ account.role }}</span>
+                </li>
+            </ul>
+        </details>
+    </section>
+</main>

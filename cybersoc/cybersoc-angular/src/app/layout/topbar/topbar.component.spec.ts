@@ -1,29 +1,67 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDividerModule } from '@angular/material/divider';
+import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { ActivatedRoute, Router } from '@angular/router';
+import { RouterTestingModule } from '@angular/router/testing';
 
-import { MatButtonModule } from "@angular/material/button";
-import { MatDividerModule } from "@angular/material/divider";
-import { MatIconModule } from "@angular/material/icon";
-import { MatMenuModule } from "@angular/material/menu";
-
+import { AuthService } from '../../core/auth/auth.service';
+import { FakeAuthService, makeUser } from '../../testing/auth-testing';
 import { TopbarComponent } from './topbar.component';
 
 describe('TopbarComponent', () => {
-  let component: TopbarComponent;
   let fixture: ComponentFixture<TopbarComponent>;
+  let auth: FakeAuthService;
 
   beforeEach(async () => {
+    auth = new FakeAuthService();
     await TestBed.configureTestingModule({
-      declarations: [ TopbarComponent ],
-      imports: [ MatMenuModule, MatIconModule, MatButtonModule, MatDividerModule ]
-    })
-    .compileComponents();
-
+      declarations: [TopbarComponent],
+      imports: [RouterTestingModule, MatMenuModule, MatIconModule, MatButtonModule, MatDividerModule,
+        MatTooltipModule, NoopAnimationsModule],
+      providers: [{ provide: AuthService, useValue: auth }]
+    }).compileComponents();
     fixture = TestBed.createComponent(TopbarComponent);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('shows the signed-in user instead of a hard-coded name', () => {
+    auth.signIn({ ...makeUser(), displayName: 'Priya Raman', roles: ['SOC_MANAGER'] });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Priya Raman');
+    expect(fixture.componentInstance.roleLabel(auth.currentUser!)).toBe('SOC Manager');
+  });
+
+  it('signs out through AuthService and returns to the login page', () => {
+    auth.signIn(makeUser());
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+
+    fixture.componentInstance.logout();
+
+    expect(auth.logoutCalls).toBe(1);
+    expect(router.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'logged-out' } });
+  });
+
+  it('takes the breadcrumb from the deepest route that defines one', () => {
+    const route = {
+      snapshot: { data: {} },
+      firstChild: { snapshot: { data: { breadcrumb: 'Alert Operations' } }, firstChild: { snapshot: { data: {} }, firstChild: null } }
+    } as unknown as ActivatedRoute;
+
+    expect(TopbarComponent.deepestBreadcrumb(route)).toBe('Alert Operations');
+  });
+
+  it('emits menuToggle from the mobile menu button', () => {
+    fixture.detectChanges();
+    let toggled = false;
+    fixture.componentInstance.menuToggle.subscribe(() => (toggled = true));
+
+    (fixture.nativeElement.querySelector('.menu-button') as HTMLButtonElement).click();
+
+    expect(toggled).toBeTrue();
   });
 });

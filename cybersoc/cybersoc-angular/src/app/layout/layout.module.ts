@@ -12,6 +12,9 @@ import { MatListModule } from '@angular/material/list';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatBadgeModule } from '@angular/material/badge';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatDividerModule } from '@angular/material/divider';
+
+import { SharedModule } from '../shared/shared.module';
 
 import { SidebarComponent } from './sidebar/sidebar.component';
 import { TopbarComponent } from './topbar/topbar.component';
@@ -33,7 +36,9 @@ import { MainLayoutComponent } from './main-layout/main-layout.component';
     MatListModule,
     MatTooltipModule,
     MatBadgeModule,
-    MatMenuModule
+    MatMenuModule,
+    MatDividerModule,
+    SharedModule
   ],
   exports: [
     MainLayoutComponent

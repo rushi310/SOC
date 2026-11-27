@@ -29,21 +29,45 @@ Maven is not required: use the wrapper `./mvnw` (macOS/Linux/Git Bash) or `mvnw.
 
 ## Run locally (3 terminals)
 
+**0. Local secrets (first time only)**
+
+No password, key or credential is committed. Each developer creates their own:
+```bash
+cd infrastructure/docker
+cp .env.example .env            # PowerShell: Copy-Item .env.example .env
+```
+Edit `infrastructure/docker/.env` (git-ignored) and fill in the empty values, without quotes:
+
+| Variable | Used by | Example generator |
+|---|---|---|
+| `POSTGRES_PASSWORD` | Docker Compose and the API's local profile | `openssl rand -hex 24` |
+| `DEMO_USER_PASSWORD` | Seed: password of the demo accounts on a **new** database (stored only as a BCrypt hash) | choose one you will remember |
+
+The API signs tokens with `JWT_SECRET` (at least 32 bytes). It must be an **environment variable** in the
+terminal that runs the API, and is never written to a file in the repository:
+```bash
+export JWT_SECRET="$(openssl rand -base64 48)"                     # macOS / Linux / Git Bash
+```
+```powershell
+$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+$env:JWT_SECRET = [Convert]::ToBase64String($b)                     # PowerShell (same for any value above)
+```
+A new `JWT_SECRET` only signs everyone out. Missing or empty values stop Compose and the API at startup
+with an error naming the variable.
+
 **1. Database**
 ```bash
 cd infrastructure/docker
-cp .env.example .env            # first time only (PowerShell: Copy-Item .env.example .env)
-#   then set POSTGRES_PASSWORD in .env (git-ignored), e.g. to the output of: openssl rand -hex 24
 docker compose up -d --wait     # waits until PostgreSQL is healthy
 ```
 
-**2. API** → http://localhost:8080
+**2. API** → http://localhost:8080 (same terminal where `JWT_SECRET` is set)
 ```bash
 cd cybersoc/cybersoc-api
 ./mvnw spring-boot:run          # PowerShell: .\mvnw.cmd spring-boot:run
 ```
-The local profile reads the database settings from `infrastructure/docker/.env`; environment variables
-(`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`) override it. No credential is committed.
+The local profile reads the database settings and `DEMO_USER_PASSWORD` from `infrastructure/docker/.env`;
+real environment variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DEMO_USER_PASSWORD`) override it.
 Look for `Successfully applied … migrations` and `Started CybersocApiApplication`.
 
 **3. Frontend** → http://localhost:4200
@@ -52,6 +76,23 @@ cd cybersoc/cybersoc-angular
 npm install                     # first time / after dependency changes
 npm start                       # ng serve with proxy.conf.json (/api → :8080)
 ```
+
+## Sign in (local demo accounts)
+All synthetic, local profile only. The password is the `DEMO_USER_PASSWORD` from your `.env`
+at the time the database was first created:
+
+| Email | Role |
+|---|---|
+| `owner@cybersoc.example` | Platform Owner |
+| `manager@cybersoc.example` | SOC Manager |
+| `tier1@cybersoc.example` | Tier 1 Analyst |
+| `tier2@cybersoc.example` | Tier 2 Incident Responder |
+| `hunter@cybersoc.example` | Threat Hunter |
+| `detection@cybersoc.example` | Detection Engineer |
+| `intel@cybersoc.example` | Threat Intelligence Analyst |
+| `auditor@cybersoc.example` | Read-only Auditor |
+
+To start over with freshly seeded data: `docker compose down -v && docker compose up -d --wait`.
 
 ## Useful URLs
 | URL | What |

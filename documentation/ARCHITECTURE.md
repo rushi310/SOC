@@ -54,10 +54,19 @@ Git root up and re-prefixed every path (138 pure renames, no content changes), s
 | `features/*` | One lazy-loaded NgModule per domain | Feature A never imports feature B |
 
 **HTTP flow**
-`Component → FeatureService (typed) → HttpClient → [AuthInterceptor (P2)] → HttpErrorInterceptor → API`
+`Component → FeatureService (typed) → HttpClient → XSRF → HttpErrorInterceptor → AuthInterceptor → API`
 
-`HttpErrorInterceptor` converts every failure into a typed `ApiError { status, code, message, fieldErrors, traceId }`.
-Components show messages; they never parse raw HTTP errors.
+- `AuthInterceptor` adds `Authorization: Bearer` to `/api/v1/**` only (never other origins, never `/auth/*`), and on a
+  401 refreshes once and retries. If the refresh fails it ends the session and redirects to `/login?reason=expired`.
+- `HttpErrorInterceptor` converts every remaining failure into a typed `ApiError { status, code, message, fieldErrors, traceId }`.
+  Components show messages; they never parse raw HTTP errors.
+- Angular's built-in XSRF interceptor copies the `XSRF-TOKEN` cookie into `X-XSRF-TOKEN` on POSTs (needed by refresh/logout).
+
+**Session:** `AuthService` keeps the access token in memory; `APP_INITIALIZER` restores the session from the
+HttpOnly refresh cookie before the first navigation. Full design: [SECURITY.md](SECURITY.md).
+
+**Routing:** `/login` (lazy `AuthModule`) is public. Everything else sits under `MainLayoutComponent` with
+`AuthGuard`; each feature route declares `data.permissions` (checked by `PermissionGuard`) and `data.breadcrumb`.
 
 **Theming:** design tokens live as CSS custom properties in `src/styles.scss` (`--cs-bg`, `--cs-surface`,
 `--cs-accent`, severity colours). Angular Material uses a custom dark theme built from the same palette.
@@ -70,18 +79,22 @@ explicitly in the "Base" section of `styles.scss`.
 ```
 com.cybersoc
 ├── CybersocApiApplication
-├── config/            OpenAPI, (P2) security, CORS
+├── config/            OpenAPI (bearer scheme), Clock, RequiredConfigurationCheck (fail-fast secrets)
+├── security/          SecurityConfig (filter chain, CSRF, CORS), JwtConfig, SecurityProperties,
+│                      CurrentUser(Provider), Permissions, LoginRateLimiter, 401/403 Problem handlers
 ├── common/
 │   ├── api/           PageResponse
-│   ├── exception/     BusinessException, ResourceNotFoundException, GlobalExceptionHandler
+│   ├── exception/     BusinessException, ResourceNotFoundException, ProblemDetailFactory, GlobalExceptionHandler
 │   ├── web/           CorrelationIdFilter
 │   └── system/        SystemInfoController (GET /api/v1/system/info)
-└── <domain>/          auth, user, alert, incident ... (Phase 2+)
-    ├── web/           Controller + request/response DTOs (records)
-    ├── service/       business logic, @Transactional
-    ├── domain/        JPA entities (never returned from controllers)
-    └── repository/    Spring Data JPA
+├── auth/              AuthController, AuthService, TokenService, RefreshSession(+Repository), RefreshCookies, dto/
+├── user/              User entity, UserRepository
+├── accesscontrol/     Role, Permission entities
+└── audit/             AuditLog, AuditService, AuditLogController
 ```
+
+Modules depend on `common` and `security`, and talk to each other through services (for example `auth` calls
+`AuditService`), never through another module's repository.
 
 ### API conventions
 - Base path `/api/v1/`. Plural nouns (`/alerts`, `/incidents`). Actions as sub-resources (`POST /alerts/{id}/escalate`).
@@ -102,8 +115,9 @@ com.cybersoc
 ### Configuration and secrets
 | Profile | Activated by | DB credentials | Seed data | Swagger |
 |---|---|---|---|---|
-| `local` | default | no defaults: git-ignored `infrastructure/docker/.env` (imported) or env vars | yes (`db/seed`) | on |
-| `prod` | `SPRING_PROFILES_ACTIVE=prod` | **env vars only**, no defaults (fails fast) | no | off |
+| `local` | default | no defaults: git-ignored `infrastructure/docker/.env` (imported) or env vars; `JWT_SECRET` env var; non-Secure cookie (http) | yes (`db/seed`) | on |
+| `test` | `@ActiveProfiles("test")` | Testcontainers; test JWT secret; Secure cookie asserted | yes | on |
+| `prod` | `SPRING_PROFILES_ACTIVE=prod` | **env vars only** (`DB_*`, `JWT_SECRET`), no defaults (fails fast) | no | off |
 
 ### Database
 - Flyway owns the schema (`db/migration/V{n}__*.sql`); Hibernate runs with `ddl-auto=validate`.
@@ -128,3 +142,8 @@ com.cybersoc
 | ADR-8 | Monorepo at `enterprise-platform/` | Frontend, API, infra and docs change together (e.g. an API contract plus its Angular model) in one commit/PR; one CI pipeline |
 | ADR-9 | Remove Bootstrap 4 | No template used it; its global Reboot conflicted with Material; prod CSS went 226 kB → 84 kB |
 | ADR-10 | `.gitattributes` forces LF for `mvnw`, `*.sh`, YAML | Developers use `core.autocrlf=true` on Windows; CRLF scripts fail inside Linux containers/CI |
+| ADR-11 | Spring Security OAuth2 resource server for JWT validation (HS256) | Battle-tested validation instead of a hand-written filter; HS256 fits one issuer/verifier; switch to RS256 if other services verify tokens |
+| ADR-12 | Access token in memory + rotating refresh token in HttpOnly cookie | XSS cannot read a long-lived credential; reload restores the session silently; rotation + reuse detection limits a stolen refresh token |
+| ADR-13 | CSRF enforced only on cookie-authenticated endpoints | Bearer-header endpoints are not CSRF-able; keeps the API simple for non-browser clients |
+| ADR-14 | Permissions embedded in the JWT | No DB lookup per request; trade-off: role changes apply within 15 min |
+| ADR-18 | Dev proxy keeps the browser `Host` (`changeOrigin: false`) | With `changeOrigin: true`, Spring saw same-origin POSTs as cross-origin and rejected them (403); mirrors how Nginx forwards `Host` |
