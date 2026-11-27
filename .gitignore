@@ -1,0 +1,21 @@
+# Monorepo root ignore rules. Each project also keeps its own .gitignore
+# (cybersoc-angular/.gitignore, cybersoc-api/.gitignore, infrastructure/docker/.gitignore).
+
+# PeopleCore is a separate project with its own Git repository. Never absorb it here.
+/peoplecore/
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# Terraform state and local plans (Phase 15)
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfplan
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/

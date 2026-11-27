@@ -1,0 +1,33 @@
+# Local development stack for CyberSOC Enterprise.
+#
+#   cp .env.example .env        # once; .env is git-ignored
+#   docker compose up -d        # start PostgreSQL
+#   docker compose ps           # wait for "healthy"
+#
+# Phase 1 runs only the database. The API and the Angular app run on the host
+# (./mvnw spring-boot:run and npm start). Containerised api/web services and Nginx are added in Phase 15.
+name: cybersoc
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cybersoc-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cybersoc_db}
+      POSTGRES_USER: ${POSTGRES_USER:-cybersoc}
+      # No default on purpose: compose refuses to start if .env is missing.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infrastructure/docker/.env}
+    ports:
+      # Bound to localhost only, so the database is not reachable from the LAN.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - cybersoc-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cybersoc-pgdata:

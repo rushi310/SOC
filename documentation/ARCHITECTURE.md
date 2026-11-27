@@ -1,0 +1,130 @@
+# CyberSOC Enterprise: Architecture
+
+> Status: Phase 1 (foundation). This document grows with each phase.
+
+## 1. System overview
+
+```
+ Browser (Angular 14 SPA)
+        │  /api/v1/*  (JSON, JWT from Phase 2)
+        ▼
+ Nginx (Phase 15)  ──  in dev: Angular CLI proxy (proxy.conf.json)
+        │
+        ▼
+ cybersoc-api (Spring Boot 3.5, Java 21): modular monolith
+        │  JDBC (HikariCP)            /actuator/health, /actuator/prometheus
+        ▼
+ PostgreSQL 16  (schema owned by Flyway)
+```
+
+**Why a modular monolith?** One deployable unit is easier to build, test, secure and operate
+for a small team. Each business domain (alert, incident, ...) is its own package with its own
+controller/service/repository/DTOs, and modules talk only through service interfaces, never
+through another module's repository or entities. If one domain later needs independent scaling,
+those boundaries make it possible to extract it.
+
+## 2. Repository layout
+
+A single Git repository (monorepo) rooted at `enterprise-platform/`, remote `github.com/rushi310/SOC`.
+
+```
+enterprise-platform/          ← Git root
+├── cybersoc/
+│   ├── cybersoc-angular/     Angular 14 SPA
+│   └── cybersoc-api/         Spring Boot API
+├── infrastructure/
+│   └── docker/               docker-compose.yml (PostgreSQL for local dev)
+├── documentation/            this folder
+├── .gitattributes            LF for mvnw, *.sh, Dockerfile, YAML
+├── .gitignore                root rules; excludes /peoplecore/ (separate repository)
+└── README.md                 how to run and test everything
+```
+
+**History:** the repository originally lived in `cybersoc/cybersoc-angular/`. Commit `e281848` moved the
+Git root up and re-prefixed every path (138 pure renames, no content changes), so
+`git log --follow <path>` still shows the earlier commits. A full backup (git bundle + tar) was taken first.
+
+## 3. Frontend (cybersoc-angular)
+
+| Layer | Responsibility | Rule |
+|---|---|---|
+| `core/` | Singletons: HttpClient, interceptors, auth (Phase 2), guards | Imported **only** by AppModule (enforced in the constructor) |
+| `shared/` | Reusable dumb components, pipes, directives | No services with state; imported by feature modules |
+| `layout/` | Shell: sidebar, topbar, main layout | Hosts `<router-outlet>` for features |
+| `features/*` | One lazy-loaded NgModule per domain | Feature A never imports feature B |
+
+**HTTP flow**
+`Component → FeatureService (typed) → HttpClient → [AuthInterceptor (P2)] → HttpErrorInterceptor → API`
+
+`HttpErrorInterceptor` converts every failure into a typed `ApiError { status, code, message, fieldErrors, traceId }`.
+Components show messages; they never parse raw HTTP errors.
+
+**Theming:** design tokens live as CSS custom properties in `src/styles.scss` (`--cs-bg`, `--cs-surface`,
+`--cs-accent`, severity colours). Angular Material uses a custom dark theme built from the same palette.
+There is no CSS framework besides Angular Material: Bootstrap was removed, and the few global base rules
+the UI relied on (border-box sizing, heading/paragraph margins, form-control fonts) are declared
+explicitly in the "Base" section of `styles.scss`.
+
+## 4. Backend (cybersoc-api)
+
+```
+com.cybersoc
+├── CybersocApiApplication
+├── config/            OpenAPI, (P2) security, CORS
+├── common/
+│   ├── api/           PageResponse
+│   ├── exception/     BusinessException, ResourceNotFoundException, GlobalExceptionHandler
+│   ├── web/           CorrelationIdFilter
+│   └── system/        SystemInfoController (GET /api/v1/system/info)
+└── <domain>/          auth, user, alert, incident ... (Phase 2+)
+    ├── web/           Controller + request/response DTOs (records)
+    ├── service/       business logic, @Transactional
+    ├── domain/        JPA entities (never returned from controllers)
+    └── repository/    Spring Data JPA
+```
+
+### API conventions
+- Base path `/api/v1/`. Plural nouns (`/alerts`, `/incidents`). Actions as sub-resources (`POST /alerts/{id}/escalate`).
+- Success: the DTO directly. Lists: `PageResponse { content, page, size, totalElements, totalPages }`.
+- Errors: **RFC 7807 Problem Details** (`application/problem+json`) plus `code`, `traceId` and `errors[]`.
+
+```json
+{
+  "type": "about:blank", "title": "Bad Request", "status": 400,
+  "detail": "One or more fields are invalid.",
+  "code": "VALIDATION_FAILED", "traceId": "3f9c…",
+  "errors": [{ "field": "severity", "message": "must not be null" }]
+}
+```
+
+- 500 responses never include exception messages or stack traces. The `traceId` links the response to the server log line.
+
+### Configuration and secrets
+| Profile | Activated by | DB credentials | Seed data | Swagger |
+|---|---|---|---|---|
+| `local` | default | no defaults: git-ignored `infrastructure/docker/.env` (imported) or env vars | yes (`db/seed`) | on |
+| `prod` | `SPRING_PROFILES_ACTIVE=prod` | **env vars only**, no defaults (fails fast) | no | off |
+
+### Database
+- Flyway owns the schema (`db/migration/V{n}__*.sql`); Hibernate runs with `ddl-auto=validate`.
+- Synthetic demo data lives in `db/seed/R__*.sql` (repeatable, idempotent) and is applied only in `local`.
+- Multi-tenancy: shared schema with a `tenant_id` column on every business table (see `V1__create_tenants.sql`).
+  From Phase 2 the tenant comes from the authenticated JWT, never from a request parameter.
+
+## 5. Observability (foundation)
+- Every request gets an `X-Request-Id` (`CorrelationIdFilter`), which is logged as `[traceId]` and returned in error bodies.
+- Actuator: `/actuator/health` (+ `/liveness`, `/readiness` for Kubernetes), `/actuator/info`, `/actuator/prometheus`.
+
+## 6. Key decisions log
+| # | Decision | Reason |
+|---|---|---|
+| ADR-1 | Modular monolith | Lower operational cost; clean module boundaries keep extraction possible |
+| ADR-2 | RFC 7807 errors | Industry standard, native in Spring 6, one predictable error shape |
+| ADR-3 | Flyway, not Hibernate DDL | Reviewable, versioned, repeatable schema changes |
+| ADR-4 | Seeds separated from migrations | Demo data must never reach production |
+| ADR-5 | Shared-schema multi-tenancy (`tenant_id`) | Simplest isolation model that scales to many tenants; enforced in the service layer |
+| ADR-6 | Dev proxy instead of CORS in development | Same-origin in dev and prod (Nginx); CORS stays strict |
+| ADR-7 | No Lombok | Java 21 records cover DTOs; fewer build-time surprises for a learning project |
+| ADR-8 | Monorepo at `enterprise-platform/` | Frontend, API, infra and docs change together (e.g. an API contract plus its Angular model) in one commit/PR; one CI pipeline |
+| ADR-9 | Remove Bootstrap 4 | No template used it; its global Reboot conflicted with Material; prod CSS went 226 kB → 84 kB |
+| ADR-10 | `.gitattributes` forces LF for `mvnw`, `*.sh`, YAML | Developers use `core.autocrlf=true` on Windows; CRLF scripts fail inside Linux containers/CI |

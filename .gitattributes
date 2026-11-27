@@ -1,0 +1,18 @@
+# Normalise line endings in the repository (LF), whatever each developer's core.autocrlf is.
+* text=auto
+
+# Must stay LF even on Windows checkouts: they run inside Linux containers / CI runners.
+*.sh   text eol=lf
+mvnw   text eol=lf
+Dockerfile text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+
+# Windows-only scripts
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+
+# Binary
+*.jar  binary
+*.png  binary
+*.ico  binary
