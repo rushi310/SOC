@@ -30,7 +30,18 @@ public final class Permissions {
     public static final String DETECTIONS_READ = "detections.read";
     /** Added by V7: author, version and test detection rules. */
     public static final String DETECTIONS_MANAGE = "detections.manage";
+    /** Added by V11: view playbooks and their runs. */
+    public static final String PLAYBOOKS_READ = "playbooks.read";
+    /** Added by V11: create, edit, activate and disable playbooks. */
+    public static final String PLAYBOOKS_MANAGE = "playbooks.manage";
+    /** Added by V11: start, cancel and retry playbook runs. */
+    public static final String PLAYBOOKS_RUN = "playbooks.run";
+    /** Approve or reject approval steps of playbook runs (from V2). */
     public static final String PLAYBOOKS_APPROVE = "playbooks.approve";
+    /** Added by V10: view integrations, health and ingestion history. */
+    public static final String INTEGRATIONS_READ = "integrations.read";
+    /** Added by V10: configure integrations, secrets and ingest tokens. */
+    public static final String INTEGRATIONS_MANAGE = "integrations.manage";
     /** Deploy, enable and disable detection rules (from V2). */
     public static final String DETECTIONS_DEPLOY = "detections.deploy";
     public static final String USERS_MANAGE = "users.manage";

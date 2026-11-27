@@ -33,19 +33,21 @@ BEGIN
     PERFORM setseed(0.4242);
 
     -- Integrations (all simulated) ------------------------------------------------------
-    INSERT INTO integrations (tenant_id, name, category, vendor, status, simulated) VALUES
-        (v_tenant, 'Core SIEM',              'SIEM',     'Simulated SIEM',          'HEALTHY',  TRUE),
-        (v_tenant, 'Endpoint Detection',     'EDR',      'Simulated EDR',           'HEALTHY',  TRUE),
-        (v_tenant, 'Perimeter Firewall',     'FIREWALL', 'Simulated NGFW',          'HEALTHY',  TRUE),
-        (v_tenant, 'Identity Provider',      'IDENTITY', 'Simulated IdP',           'HEALTHY',  TRUE),
-        (v_tenant, 'Cloud Audit Trail',      'CLOUD',    'Simulated Cloud Logs',    'DEGRADED', TRUE),
-        (v_tenant, 'Email Security Gateway', 'EMAIL',    'Simulated Email Gateway', 'HEALTHY',  TRUE),
-        (v_tenant, 'Network IDS',            'NETWORK',  'Simulated IDS',           'HEALTHY',  TRUE),
-        (v_tenant, 'DNS Security',           'DNS',      'Simulated DNS Filter',    'DOWN',     TRUE)
+    -- Shape of V10 (connector types; cloud, network and DNS sources are LOG_SOURCE connectors).
+    INSERT INTO integrations (tenant_id, name, category, connector_type, vendor, status, simulated) VALUES
+        (v_tenant, 'Core SIEM',              'SIEM',       'SIM_SIEM',       'Simulated SIEM',          'HEALTHY',  TRUE),
+        (v_tenant, 'Endpoint Detection',     'EDR',        'SIM_EDR',        'Simulated EDR',           'HEALTHY',  TRUE),
+        (v_tenant, 'Perimeter Firewall',     'FIREWALL',   'SIM_FIREWALL',   'Simulated NGFW',          'HEALTHY',  TRUE),
+        (v_tenant, 'Identity Provider',      'IDENTITY',   'SIM_IDP',        'Simulated IdP',           'HEALTHY',  TRUE),
+        (v_tenant, 'Cloud Audit Trail',      'LOG_SOURCE', 'SIM_LOG_SOURCE', 'Simulated Cloud Logs',    'DEGRADED', TRUE),
+        (v_tenant, 'Email Security Gateway', 'EMAIL',      'SIM_EMAIL',      'Simulated Email Gateway', 'HEALTHY',  TRUE),
+        (v_tenant, 'Network IDS',            'LOG_SOURCE', 'SIM_LOG_SOURCE', 'Simulated IDS',           'HEALTHY',  TRUE),
+        (v_tenant, 'DNS Security',           'LOG_SOURCE', 'SIM_LOG_SOURCE', 'Simulated DNS Filter',    'DOWN',     TRUE)
     ON CONFLICT (tenant_id, name) DO NOTHING;
 
-    -- The DOWN connector produces no alerts.
-    SELECT array_agg(id ORDER BY name), array_agg(category ORDER BY name)
+    -- The DOWN connector produces no alerts. The alert titles below depend on the kind of source.
+    SELECT array_agg(id ORDER BY name), array_agg(CASE name WHEN 'Cloud Audit Trail' THEN 'CLOUD'
+                                                            WHEN 'Network IDS' THEN 'NETWORK' ELSE category END ORDER BY name)
       INTO v_integ_ids, v_integ_cats
       FROM integrations WHERE tenant_id = v_tenant AND status <> 'DOWN';
 

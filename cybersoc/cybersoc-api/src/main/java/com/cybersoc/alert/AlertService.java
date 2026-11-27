@@ -51,9 +51,12 @@ public class AlertService {
     private final AuditService audit;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
     public AlertService(AlertRepository alerts, AlertEventRepository events, AlertQueryRepository queries,
-                        UserDirectoryService directory, AuditService audit, CurrentUserProvider currentUser, Clock clock) {
+                        UserDirectoryService directory, AuditService audit, CurrentUserProvider currentUser, Clock clock,
+                        org.springframework.context.ApplicationEventPublisher publisher) {
+        this.publisher = publisher;
         this.alerts = alerts;
         this.events = events;
         this.queries = queries;
@@ -119,7 +122,24 @@ public class AlertService {
      */
     public record NewAlert(UUID tenantId, String title, String description, com.cybersoc.common.domain.Severity severity,
                            String source, String sourceIp, String destinationIp, Instant occurredAt, UUID actorUserId,
-                           String actorEmail, String origin, String originReference) {}
+                           String actorEmail, String origin, String originReference, UUID integrationId) {
+
+        /** A platform alert that no connector produced (detection rule, hunt finding). */
+        public NewAlert(UUID tenantId, String title, String description, com.cybersoc.common.domain.Severity severity,
+                        String source, String sourceIp, String destinationIp, Instant occurredAt, UUID actorUserId,
+                        String actorEmail, String origin, String originReference) {
+            this(tenantId, title, description, severity, source, sourceIp, destinationIp, occurredAt, actorUserId,
+                    actorEmail, origin, originReference, null);
+        }
+    }
+
+    /**
+     * Published after an alert is raised (listeners such as playbook triggers receive it after commit). Carries only
+     * display data, so listeners never need to read the alert tables.
+     */
+    public record AlertRaisedEvent(UUID tenantId, UUID alertId, String reference, String title,
+                                   com.cybersoc.common.domain.Severity severity, String source, String sourceIp,
+                                   String destinationIp, String origin) {}
 
     public record RaisedAlert(UUID id, String reference) {}
 
@@ -139,6 +159,8 @@ public class AlertService {
         audit.record(new AuditEvent(alert.tenantId(), alert.actorUserId(), alert.actorEmail(), "ALERT_RAISED",
                 AuditLog.Outcome.SUCCESS, AUDIT_TARGET, raised.id().toString(),
                 alert.actorUserId() == null ? ClientInfo.unknown() : ClientInfo.current(), details));
+        publisher.publishEvent(new AlertRaisedEvent(alert.tenantId(), raised.id(), raised.reference(), alert.title(),
+                alert.severity(), alert.source(), alert.sourceIp(), alert.destinationIp(), alert.origin()));
         return raised;
     }
 

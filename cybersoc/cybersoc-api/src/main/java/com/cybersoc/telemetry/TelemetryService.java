@@ -155,6 +155,18 @@ public class TelemetryService {
         return event(currentUser.require().tenantId(), eventId);
     }
 
+    /** Stores events mapped by an integration (all SIMULATED until real connectors are approved). */
+    @Transactional
+    public int store(UUID tenantId, List<TelemetryDtos.NewEvent> events) {
+        return events.isEmpty() ? 0 : repository.store(tenantId, events);
+    }
+
+    /** Retention: deletes a tenant's events older than {@code cutoff}. */
+    @Transactional
+    public int purge(UUID tenantId, Instant cutoff) {
+        return repository.purge(tenantId, cutoff);
+    }
+
     @Transactional(readOnly = true)
     public EventRow event(UUID tenantId, UUID eventId) {
         return repository.event(tenantId, eventId)

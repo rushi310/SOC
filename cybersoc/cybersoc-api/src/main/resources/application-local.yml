@@ -35,9 +35,17 @@ cybersoc:
       # http://localhost has no TLS, so a Secure cookie would not round-trip in every browser.
       cookie-secure: false
   simulator:
-    enabled: true                  # SIMULATED telemetry: inserts a synthetic alert periodically
+    enabled: true                  # SIMULATED connector runtime: synthetic events and alerts through ingestion
     tenant-slug: enterprise-soc
     interval: 20s
+  integrations:
+    # Encrypts connector secrets (AES-256-GCM). Optional: without it, secrets cannot be stored. Never commit a value.
+    secret-key: ${CONNECTOR_SECRET_KEY:}
+    health-checks:
+      enabled: true                # SIMULATED health checks every 5 minutes
+  playbooks:
+    scheduler:
+      enabled: true                # retries and automatic runs every 10 seconds
   detection:
     engine:
       enabled: true                # evaluates ACTIVE detection rules every minute over (synthetic) telemetry

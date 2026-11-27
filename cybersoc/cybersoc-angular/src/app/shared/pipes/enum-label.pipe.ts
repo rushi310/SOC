@@ -1,7 +1,7 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
 /** Acronyms kept upper-case when an API enum is turned into a label. */
-const ACRONYMS = new Set(['IP', 'URL', 'DNS', 'EDR', 'SLA']);
+const ACRONYMS = new Set(['IP', 'URL', 'DNS', 'EDR', 'SLA', 'SIEM']);
 
 /**
  * Turns API enum values into readable labels: `IN_PROGRESS` → "In progress", `BLOCK_IP` → "Block IP".

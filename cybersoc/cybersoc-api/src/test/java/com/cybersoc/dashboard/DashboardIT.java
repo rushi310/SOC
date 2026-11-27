@@ -32,8 +32,8 @@ class DashboardIT extends AbstractIntegrationTest {
         token = accessToken(analystEmail);
         UUID analyst = userId(analystEmail);
         UUID integration = jdbc.queryForObject("""
-                INSERT INTO integrations (tenant_id, name, category, vendor, status)
-                VALUES (?, 'Test EDR', 'EDR', 'Simulated', 'HEALTHY') RETURNING id
+                INSERT INTO integrations (tenant_id, name, category, connector_type, vendor, status)
+                VALUES (?, 'Test EDR', 'EDR', 'SIM_EDR', 'Simulated', 'HEALTHY') RETURNING id
                 """, UUID.class, tenant);
 
         // Last 24h: 3 alerts (1 critical, 2 open assigned to the analyst). Detected 5 min after occurring.

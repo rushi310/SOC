@@ -209,12 +209,13 @@ class AlertQueryRepository {
                 .addValue("destinationIp", alert.destinationIp())
                 .addValue("risk", risk)
                 .addValue("occurredAt", occurredAt.atOffset(java.time.ZoneOffset.UTC))
-                .addValue("now", now.atOffset(java.time.ZoneOffset.UTC));
+                .addValue("now", now.atOffset(java.time.ZoneOffset.UTC))
+                .addValue("integrationId", alert.integrationId());
         return jdbc.queryForObject("""
-                INSERT INTO alerts (tenant_id, title, description, severity, status, source, source_ip, destination_ip,
-                                    risk_score, occurred_at, detected_at, created_at, updated_at)
-                VALUES (:tenantId, :title, :description, :severity, 'NEW', :source, CAST(:sourceIp AS inet),
-                        CAST(:destinationIp AS inet), :risk, :occurredAt, :now, :now, :now)
+                INSERT INTO alerts (tenant_id, title, description, severity, status, source, integration_id, source_ip,
+                                    destination_ip, risk_score, occurred_at, detected_at, created_at, updated_at)
+                VALUES (:tenantId, :title, :description, :severity, 'NEW', :source, :integrationId,
+                        CAST(:sourceIp AS inet), CAST(:destinationIp AS inet), :risk, :occurredAt, :now, :now, :now)
                 RETURNING id, reference
                 """, params, (rs, n) -> new AlertService.RaisedAlert(rs.getObject("id", UUID.class),
                 rs.getString("reference")));

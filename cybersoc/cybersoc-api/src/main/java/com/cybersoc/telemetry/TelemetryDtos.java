@@ -41,6 +41,16 @@ public final class TelemetryDtos {
                               List<EventRow> events, List<GroupRow> groups, boolean truncated, Instant from,
                               Instant to, long durationMs, boolean simulated) {}
 
+    /**
+     * One event to store, already mapped and validated by an integration. {@code eventType} is upper case
+     * (PROCESS, NETWORK, DNS, AUTHENTICATION, FILE); IPs are canonical text.
+     */
+    public record NewEvent(Instant occurredAt, String eventType, String sensor, String action, String hostName,
+                           String userName, String sourceIp, String destinationIp, Integer destinationPort,
+                           String protocol, Long bytesOut, String processName, String commandLine,
+                           String parentProcess, String filePath, String fileHash, String dnsQuery,
+                           String authOutcome, String authMethod) {}
+
     /** A group whose event count reached a rule's threshold within one window: "this rule would have alerted". */
     public record AlertGroup(Map<String, String> keys, Instant windowStart, long count, Instant firstSeen,
                              Instant lastSeen) {}

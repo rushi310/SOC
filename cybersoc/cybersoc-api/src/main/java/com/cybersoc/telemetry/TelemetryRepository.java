@@ -88,6 +88,36 @@ class TelemetryRepository {
                         instant(rs, "first_seen"), instant(rs, "last_seen")));
     }
 
+    /** Batch insert of mapped events; every row is marked simulated (the V7 CHECK requires it). */
+    int store(UUID tenantId, List<TelemetryDtos.NewEvent> events) {
+        MapSqlParameterSource[] batch = events.stream().map(e -> new MapSqlParameterSource()
+                .addValue("tenantId", tenantId).addValue("occurredAt", e.occurredAt().atOffset(ZoneOffset.UTC))
+                .addValue("type", e.eventType()).addValue("sensor", e.sensor()).addValue("action", e.action())
+                .addValue("host", e.hostName()).addValue("user", e.userName()).addValue("sourceIp", e.sourceIp())
+                .addValue("destinationIp", e.destinationIp()).addValue("port", e.destinationPort())
+                .addValue("protocol", e.protocol()).addValue("bytes", e.bytesOut()).addValue("process", e.processName())
+                .addValue("commandLine", e.commandLine()).addValue("parent", e.parentProcess())
+                .addValue("filePath", e.filePath()).addValue("fileHash", e.fileHash()).addValue("dnsQuery", e.dnsQuery())
+                .addValue("authOutcome", e.authOutcome()).addValue("authMethod", e.authMethod()))
+                .toArray(MapSqlParameterSource[]::new);
+        jdbc.batchUpdate("""
+                INSERT INTO telemetry_events (tenant_id, occurred_at, event_type, sensor, action, host_name, user_name,
+                                              source_ip, destination_ip, destination_port, protocol, bytes_out,
+                                              process_name, command_line, parent_process, file_path, file_hash,
+                                              dns_query, auth_outcome, auth_method, simulated)
+                VALUES (:tenantId, :occurredAt, :type, :sensor, :action, :host, :user, CAST(:sourceIp AS inet),
+                        CAST(:destinationIp AS inet), :port, :protocol, :bytes, :process, :commandLine, :parent,
+                        :filePath, :fileHash, :dnsQuery, :authOutcome, :authMethod, TRUE)
+                """, batch);
+        return batch.length;
+    }
+
+    /** Deletes a tenant's events older than {@code cutoff} (retention). */
+    int purge(UUID tenantId, Instant cutoff) {
+        return jdbc.update("DELETE FROM telemetry_events WHERE tenant_id = :tenantId AND occurred_at < :cutoff",
+                new MapSqlParameterSource("tenantId", tenantId).addValue("cutoff", cutoff.atOffset(ZoneOffset.UTC)));
+    }
+
     Optional<EventRow> event(UUID tenantId, UUID eventId) {
         return jdbc.query("SELECT " + COLUMNS + " FROM telemetry_events WHERE tenant_id = :tenantId AND id = :id",
                 new MapSqlParameterSource("tenantId", tenantId).addValue("id", eventId),

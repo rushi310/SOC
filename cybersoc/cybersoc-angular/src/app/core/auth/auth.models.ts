@@ -39,7 +39,12 @@ export const Permission = {
   HuntsManage: 'hunts.manage',
   DetectionsRead: 'detections.read',
   DetectionsManage: 'detections.manage',
+  PlaybooksRead: 'playbooks.read',
+  PlaybooksManage: 'playbooks.manage',
+  PlaybooksRun: 'playbooks.run',
   PlaybooksApprove: 'playbooks.approve',
+  IntegrationsRead: 'integrations.read',
+  IntegrationsManage: 'integrations.manage',
   DetectionsDeploy: 'detections.deploy',
   UsersManage: 'users.manage',
   AuditRead: 'audit.read'

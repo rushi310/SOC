@@ -75,6 +75,13 @@ const routes: Routes = [
           import('./features/detection-engineering/detection-engineering.module').then((m) => m.DetectionEngineeringModule)
       },
       {
+        path: 'integrations',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Integrations', permissions: [Permission.IntegrationsRead] },
+        title: 'Integrations · CyberSOC',
+        loadChildren: () => import('./features/integrations/integrations.module').then((m) => m.IntegrationsModule)
+      },
+      {
         path: 'forbidden',
         component: ForbiddenComponent,
         data: { breadcrumb: 'Access denied' },

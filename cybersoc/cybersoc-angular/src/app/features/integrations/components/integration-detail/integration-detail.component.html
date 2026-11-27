@@ -1,0 +1,129 @@
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink="/integrations" class="back"><mat-icon>arrow_back</mat-icon> Integrations</a>
+
+  <app-state-message *ngIf="state.status === 'loading'" type="loading" message="Loading integration..."></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data as i">
+      <header class="cs-page-header">
+        <div>
+          <p>{{ i.summary.category | enumLabel }} · {{ i.summary.vendor }}</p>
+          <h1><mat-icon class="title-icon">{{ icon(i.summary.category) }}</mat-icon> {{ i.summary.name }}</h1>
+          <div class="cs-actions">
+            <span class="cs-status" [attr.data-status]="'HEALTH_' + i.summary.status">{{ i.summary.status | enumLabel }}</span>
+            <span class="cs-badge simulated">SIMULATED</span>
+            <span class="muted small">{{ i.summary.healthMessage }}</span>
+          </div>
+        </div>
+        <div class="cs-actions lifecycle" *ngIf="i.capabilities.manage">
+          <button mat-flat-button color="primary" type="button" *ngIf="i.summary.enabled" [disabled]="runner.busy" (click)="test(i)">
+            <mat-icon>network_check</mat-icon> Test connection</button>
+          <button mat-stroked-button type="button" [disabled]="runner.busy" (click)="toggle(i)">
+            {{ i.summary.enabled ? 'Disable' : 'Enable' }}</button>
+        </div>
+      </header>
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+
+      <div class="cs-grid">
+        <div class="cs-card tabs-card">
+          <mat-tab-group animationDuration="0ms">
+            <mat-tab label="Health">
+              <div class="tab" *ngIf="workspace$ | async as ws">
+                <app-state-message *ngIf="ws.status === 'loading'" type="loading"></app-state-message>
+                <ul class="rows" *ngIf="ws.status === 'ready'">
+                  <app-state-message *ngIf="!ws.data.health.length" type="empty" message="No health checks yet."></app-state-message>
+                  <li *ngFor="let h of ws.data.health">
+                    <span class="cs-status" [attr.data-status]="'HEALTH_' + h.status">{{ h.status | enumLabel }}</span>
+                    <span class="grow">{{ h.message }}<small>{{ h.checkedAt | date: 'dd MMM, HH:mm:ss' }} ·
+                      {{ h.checkedByName || 'scheduled check' }}</small></span>
+                    <span class="muted small">{{ h.latencyMs }} ms</span>
+                  </li>
+                </ul>
+              </div>
+            </mat-tab>
+            <mat-tab label="Ingestion" *ngIf="i.ingests">
+              <div class="tab">
+                <dl class="cs-facts">
+                  <div><dt>Events ingested</dt><dd>{{ i.summary.eventsIngested | number }}</dd></div>
+                  <div><dt>Alerts ingested</dt><dd>{{ i.summary.alertsIngested | number }}</dd></div>
+                  <div><dt>Last event</dt><dd>{{ i.summary.lastEventAt ? (i.summary.lastEventAt | date: 'dd MMM, HH:mm:ss') : '—' }}</dd></div>
+                  <div><dt>Ingest token</dt><dd>{{ i.hasIngestToken ? i.ingestTokenHint + '…' : 'None' }}</dd></div>
+                </dl>
+                <div class="token-box" *ngIf="token" role="status">
+                  <strong>Copy the token now: it is shown only once.</strong>
+                  <code class="mono-cell">{{ token.token }}</code>
+                </div>
+                <div class="cs-actions" *ngIf="i.capabilities.manage">
+                  <button mat-stroked-button type="button" [disabled]="runner.busy" (click)="rotate(i)">
+                    <mat-icon>key</mat-icon> {{ i.hasIngestToken ? 'Replace ingest token' : 'Create ingest token' }}</button>
+                </div>
+                <p class="muted small">Push records with the token in the <code>X-Ingest-Token</code> header (at most 500 per request):</p>
+                <pre class="query-view">{{ curl }}</pre>
+                <h4 class="section-title">Recent batches</h4>
+                <ng-container *ngIf="workspace$ | async as ws">
+                  <ul class="rows" *ngIf="ws.status === 'ready'">
+                    <app-state-message *ngIf="!ws.data.batches.length" type="empty" message="Nothing ingested yet."></app-state-message>
+                    <li *ngFor="let b of ws.data.batches">
+                      <span class="cs-badge neutral">{{ b.channel }}</span>
+                      <span class="grow">{{ b.received }} received · {{ b.eventsStored }} event(s) · {{ b.alertsRaised }} alert(s) ·
+                        <span [class.bad-text]="b.rejected">{{ b.rejected }} rejected</span>
+                        <small *ngFor="let e of b.errors">record {{ e.index + 1 }}: {{ e.message }}</small></span>
+                      <small>{{ b.receivedAt | date: 'dd MMM, HH:mm:ss' }}</small>
+                    </li>
+                  </ul>
+                </ng-container>
+              </div>
+            </mat-tab>
+            <mat-tab [label]="'Actions (' + i.actions.length + ')'">
+              <div class="tab">
+                <app-state-message *ngIf="!i.actions.length" type="empty" message="This connector offers no response actions."></app-state-message>
+                <ul class="rows">
+                  <li *ngFor="let a of i.actions">
+                    <span class="grow"><strong>{{ a.label }}</strong> <code class="mono-cell">{{ a.key }}</code>
+                      <small>{{ a.description }} · parameters: {{ paramText(a) }}</small></span>
+                  </li>
+                </ul>
+                <p class="muted small" *ngIf="i.actions.length">Playbook steps call these actions. SIMULATED: no real system is changed.</p>
+              </div>
+            </mat-tab>
+          </mat-tab-group>
+        </div>
+
+        <aside class="side">
+          <div class="cs-card">
+            <dl class="cs-facts">
+              <div><dt>Connector</dt><dd class="mono-cell">{{ i.summary.connectorType }}</dd></div>
+              <div><dt>Failures in a row</dt><dd>{{ i.summary.consecutiveFailures }}</dd></div>
+              <div><dt>Last check</dt><dd>{{ i.summary.healthCheckedAt ? (i.summary.healthCheckedAt | date: 'dd MMM, HH:mm') : '—' }}</dd></div>
+              <div><dt>Created</dt><dd>{{ i.createdAt | date: 'dd MMM yyyy' }}{{ i.createdByName ? ' by ' + i.createdByName : '' }}</dd></div>
+            </dl>
+          </div>
+          <div class="cs-card" *ngIf="i.capabilities.manage">
+            <div class="cs-card-header"><h3>Settings</h3></div>
+            <form class="cs-form" [formGroup]="settings" (ngSubmit)="save(i)">
+              <mat-form-field appearance="outline">
+                <mat-label>Name</mat-label>
+                <input matInput [formControl]="name" maxlength="100">
+              </mat-form-field>
+              <app-connector-fields [form]="settings" [fields]="fields" [secretsSet]="i.secretsSet"></app-connector-fields>
+              <p class="muted small" *ngIf="!i.secretStorageAvailable && secretFields().length">
+                Secrets cannot be stored: the server has no CONNECTOR_SECRET_KEY.</p>
+              <div class="cs-actions">
+                <button mat-stroked-button type="submit" [disabled]="runner.busy">Save settings</button>
+                <button mat-button type="button" *ngFor="let key of i.secretsSet" [disabled]="runner.busy"
+                        (click)="clearSecret(i, key)">Remove {{ key }}</button>
+              </div>
+            </form>
+          </div>
+          <div class="cs-card" *ngIf="!i.capabilities.manage">
+            <dl class="cs-facts">
+              <div *ngFor="let entry of i.config | keyvalue"><dt>{{ entry.key }}</dt><dd class="mono-cell">{{ entry.value }}</dd></div>
+              <div *ngFor="let key of i.secretsSet"><dt>{{ key }}</dt><dd>•••• (stored)</dd></div>
+            </dl>
+          </div>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>
