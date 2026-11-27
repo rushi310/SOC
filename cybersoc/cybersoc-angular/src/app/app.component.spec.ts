@@ -26,10 +26,9 @@ describe('AppComponent', () => {
     expect(app.title).toEqual('cybersoc-angular');
   });
 
-  it('should render title', () => {
+  it("should render the router outlet that hosts the layout", () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.content span')?.textContent).toContain('cybersoc-angular app is running!');
+    expect((fixture.nativeElement as HTMLElement).querySelector("router-outlet")).not.toBeNull();
   });
 });

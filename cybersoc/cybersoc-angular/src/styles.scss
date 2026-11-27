@@ -1,4 +1,153 @@
-/* You can add global styles to this file, and also import other style files */
+/*
+ * Global styles for CyberSOC Enterprise.
+ *
+ * 1. Design tokens (CSS custom properties) — the single source of truth for colours.
+ *    Component SCSS should use var(--token) instead of hard-coded hex values.
+ * 2. A custom dark Angular Material theme, replacing the light prebuilt indigo-pink theme
+ *    so Material components (table, paginator, menu, dialog, snackbar) match the dark UI.
+ */
+@use '@angular/material' as mat;
 
-html, body { height: 100%; }
-body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
+:root {
+  /* Surfaces */
+  --cs-bg: #0b1220;
+  --cs-surface: #111c2e;
+  --cs-surface-elevated: #17243a;
+  --cs-border: #293a52;
+  --cs-border-subtle: #26364d;
+
+  /* Text */
+  --cs-text: #dce6f5;
+  --cs-text-strong: #ffffff;
+  --cs-text-muted: #8fa4c2;
+
+  /* Brand */
+  --cs-accent: #36c5f0;
+
+  /* Severity */
+  --cs-critical: #ef4444;
+  --cs-high: #f97316;
+  --cs-medium: #3b82f6;
+  --cs-low: #22c55e;
+
+  --cs-font: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* ---------- Angular Material dark theme ---------- */
+$cs-cyan: (
+  50: #e6f8fd, 100: #c3edfb, 200: #9be1f8, 300: #72d6f4, 400: #54cdf2, 500: #36c5f0,
+  600: #30b9e4, 700: #28a9d2, 800: #2199c0, 900: #157ca1,
+  A100: #ffffff, A200: #d4f2ff, A400: #a1e3ff, A700: #87dcff,
+  contrast: (
+    50: rgba(black, 0.87), 100: rgba(black, 0.87), 200: rgba(black, 0.87), 300: rgba(black, 0.87),
+    400: rgba(black, 0.87), 500: rgba(black, 0.87), 600: rgba(black, 0.87), 700: white,
+    800: white, 900: white, A100: rgba(black, 0.87), A200: rgba(black, 0.87),
+    A400: rgba(black, 0.87), A700: rgba(black, 0.87)
+  )
+);
+
+$cs-typography: mat.define-typography-config($font-family: var(--cs-font));
+
+$cs-theme: mat.define-dark-theme((
+  color: (
+    primary: mat.define-palette($cs-cyan, 500),
+    accent: mat.define-palette($cs-cyan, 300),
+    warn: mat.define-palette(mat.$red-palette, 500)
+  ),
+  typography: $cs-typography,
+  density: 0
+));
+
+@include mat.core();
+@include mat.all-component-themes($cs-theme);
+
+/* Material's dark theme uses grey surfaces; align them with the navy palette. */
+.mat-table,
+.mat-paginator,
+.mat-card {
+  background: transparent;
+}
+
+.mat-menu-panel,
+.mat-dialog-container,
+.mat-select-panel {
+  background: var(--cs-surface-elevated);
+}
+
+/* ---------- Base ----------
+ * Minimal reset that replaces the parts of Bootstrap 4 "Reboot" the UI relied on
+ * (Bootstrap was removed; the app is styled with Angular Material + component SCSS).
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--cs-font);
+  background: var(--cs-bg);
+  color: var(--cs-text);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+p {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+a {
+  color: var(--cs-accent);
+  text-decoration: none;
+}
+
+strong {
+  font-weight: bolder;
+}
+
+small {
+  font-size: 80%;
+}
+
+img,
+svg {
+  vertical-align: middle;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th {
+  text-align: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  margin: 0;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+button {
+  border-radius: 0;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
