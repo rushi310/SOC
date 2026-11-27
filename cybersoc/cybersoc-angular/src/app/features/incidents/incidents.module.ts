@@ -11,6 +11,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
+import { TOUCHED_ERROR_STATE } from '../../core/forms/touched-error-state-matcher';
 import { SharedModule } from '../../shared/shared.module';
 import { IncidentAlertsComponent } from './components/incident-alerts/incident-alerts.component';
 import { IncidentContainmentComponent } from './components/incident-containment/incident-containment.component';
@@ -50,6 +51,6 @@ import { IncidentsApiService } from './services/incidents-api.service';
     MatTabsModule,
     MatTooltipModule
   ],
-  providers: [IncidentsApiService]
+  providers: [IncidentsApiService, TOUCHED_ERROR_STATE]
 })
 export class IncidentsModule {}

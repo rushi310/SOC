@@ -10,6 +10,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 
+import { TOUCHED_ERROR_STATE } from '../../core/forms/touched-error-state-matcher';
 import { SharedModule } from '../../shared/shared.module';
 import { AlertsRoutingModule } from './alerts-routing.module';
 import { AlertDetailComponent } from './components/alert-detail/alert-detail.component';
@@ -33,6 +34,6 @@ import { AlertsApiService } from './services/alerts-api.service';
     MatSortModule,
     MatTableModule
   ],
-  providers: [AlertsApiService]
+  providers: [AlertsApiService, TOUCHED_ERROR_STATE]
 })
 export class AlertsModule {}
