@@ -1,0 +1,51 @@
+<section class="cs-page">
+  <header class="cs-page-header">
+    <div>
+      <h1>New incident</h1>
+      <p *ngIf="alertIds.length">{{ alertIds.length }} selected alert(s) will be linked and escalated.</p>
+      <p *ngIf="!alertIds.length">Tip: select alerts in the alert queue and use "Create incident" to link them.</p>
+    </div>
+  </header>
+
+  <div class="cs-card narrow">
+    <form class="cs-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <mat-form-field appearance="outline">
+        <mat-label>Title</mat-label>
+        <input matInput formControlName="title" maxlength="200" required>
+        <mat-error>A title is required.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Severity</mat-label>
+        <mat-select formControlName="severity" required>
+          <mat-option *ngFor="let s of severities" [value]="s">{{ s | enumLabel }}</mat-option>
+        </mat-select>
+        <mat-hint>Sets the SLA: critical 4 h, high 24 h, medium 72 h, low 7 days.</mat-hint>
+        <mat-error>Choose a severity.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Category</mat-label>
+        <mat-select formControlName="category" required>
+          <mat-option *ngFor="let c of categories" [value]="c">{{ c | enumLabel }}</mat-option>
+        </mat-select>
+        <mat-error>Choose a category.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Owner</mat-label>
+        <mat-select formControlName="assigneeId">
+          <mat-option value="">No owner yet</mat-option>
+          <mat-option *ngFor="let user of assignees$ | async" [value]="user.id">{{ user.displayName }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Description</mat-label>
+        <textarea matInput formControlName="description" rows="4"></textarea>
+      </mat-form-field>
+
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+      <div class="cs-actions">
+        <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Open incident</button>
+        <a mat-button routerLink="..">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>

@@ -1,4 +1,4 @@
-import { Observable, catchError, map, of, startWith } from 'rxjs';
+import { Observable, catchError, filter, map, of, startWith } from 'rxjs';
 
 import { ApiError } from '../../core/models/api.model';
 
@@ -18,4 +18,13 @@ export function toLoadState<T>(source: Observable<T>): Observable<LoadState<T>> 
     startWith<LoadState<T>>({ status: 'loading' }),
     catchError((error: ApiError) => of<LoadState<T>>({ status: 'error', error }))
   );
+}
+
+/**
+ * Like {@link toLoadState}, but a reload (`isReload = true`) skips the `loading` state, so the screen keeps
+ * the current data until the fresh data arrives: no spinner flash, and child views (open tabs, forms) survive.
+ */
+export function reloadState<T>(source: Observable<T>, isReload: boolean): Observable<LoadState<T>> {
+  const states = toLoadState(source);
+  return isReload ? states.pipe(filter((state) => state.status !== 'loading')) : states;
 }

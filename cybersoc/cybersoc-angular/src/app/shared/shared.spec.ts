@@ -1,6 +1,6 @@
-import { Component } from '@angular/core';
+import { ChangeDetectorRef, Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { AuthService } from '../core/auth/auth.service';
 import { ApiError } from '../core/models/api.model';
@@ -8,7 +8,8 @@ import { FakeAuthService, makeUser } from '../testing/auth-testing';
 import { HasPermissionDirective } from './directives/has-permission.directive';
 import { EnumLabelPipe } from './pipes/enum-label.pipe';
 import { MinutesDurationPipe } from './pipes/minutes-duration.pipe';
-import { LoadState, toLoadState } from './utils/load-state';
+import { ActionRunner } from './utils/action-runner';
+import { LoadState, reloadState, toLoadState } from './utils/load-state';
 
 @Component({
   template: `
@@ -94,5 +95,50 @@ describe('EnumLabelPipe', () => {
     expect(pipe.transform('IN_PROGRESS')).toBe('In progress');
     expect(pipe.transform('BLOCK_IP')).toBe('Block IP');
     expect(pipe.transform(null)).toBe('—');
+  });
+});
+
+describe('reloadState', () => {
+  it('shows loading on the first load but not on a reload', () => {
+    const first: LoadState<number>[] = [];
+    const again: LoadState<number>[] = [];
+    reloadState(of(1), false).subscribe((s) => first.push(s));
+    reloadState(of(2), true).subscribe((s) => again.push(s));
+
+    expect(first.map((s) => s.status)).toEqual(['loading', 'ready']);
+    expect(again).toEqual([{ status: 'ready', data: 2 }]);
+  });
+});
+
+describe('ActionRunner', () => {
+  const cdr = { markForCheck: jasmine.createSpy('markForCheck') } as unknown as ChangeDetectorRef;
+
+  it('is busy while a request runs and records the API error', () => {
+    const runner = new ActionRunner(cdr);
+    const pending = new Subject<number>();
+    const seen: number[] = [];
+
+    runner.run(pending, (v) => seen.push(v));
+    expect(runner.busy).toBeTrue();
+    pending.next(5);
+    pending.complete();
+    expect(runner.busy).toBeFalse();
+    expect(seen).toEqual([5]);
+
+    const error: ApiError = { status: 409, code: 'INVALID_TRANSITION', message: 'nope', fieldErrors: [] };
+    runner.run(throwError(() => error), () => fail('should not succeed'));
+    expect(runner.error).toEqual(error);
+    runner.destroy();
+  });
+
+  it('cancels a pending request when destroyed', () => {
+    const runner = new ActionRunner(cdr);
+    const pending = new Subject<number>();
+    runner.run(pending, () => fail('component is gone'));
+
+    runner.destroy();
+    pending.next(1);
+
+    expect(pending.observed).toBeFalse();
   });
 });

@@ -1,0 +1,7 @@
+.back { margin: -8px 0 8px -8px; color: var(--cs-text-muted); }
+.lifecycle .label { font-size: 12px; color: var(--cs-text-muted); }
+.lifecycle .active { border-color: var(--cs-accent); color: var(--cs-accent); }
+.confirm { margin-bottom: 16px; h3 { margin: 0 0 12px; font-size: 15px; } }
+.tabs-card { padding: 8px 16px 16px; min-width: 0; }
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.text { margin: 14px 0 0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }

@@ -1,0 +1,135 @@
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink=".." class="back"><mat-icon>arrow_back</mat-icon> Incidents</a>
+
+  <app-state-message *ngIf="state.status === 'loading'" type="loading" message="Loading incident..."></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data as incident">
+      <header class="cs-page-header">
+        <div>
+          <p class="mono">{{ incident.reference }}</p>
+          <h1>{{ incident.title }}</h1>
+          <div class="cs-actions">
+            <span class="cs-badge" [ngClass]="'sev-' + incident.severity.toLowerCase()">{{ incident.severity | enumLabel }}</span>
+            <span class="cs-status" [attr.data-status]="incident.status">{{ incident.status | enumLabel }}</span>
+            <span class="cs-badge neutral">{{ incident.category | enumLabel }}</span>
+            <span class="cs-badge" [ngClass]="incident.slaBreached ? 'sev-critical' : 'neutral'">
+              SLA {{ incident.slaDueAt | date: 'dd MMM, HH:mm' }}{{ incident.slaBreached ? ' · breached' : '' }}</span>
+          </div>
+        </div>
+        <div class="cs-actions lifecycle" *ngIf="incident.allowedTransitions.length">
+          <span class="label">Move to</span>
+          <button mat-stroked-button type="button" *ngFor="let target of incident.allowedTransitions"
+                  [class.active]="pendingTransition === target" [disabled]="runner.busy"
+                  (click)="chooseTransition(target)">{{ target | enumLabel }}</button>
+        </div>
+      </header>
+
+      <div class="cs-card confirm" *ngIf="pendingTransition">
+        <form class="cs-form" [formGroup]="transitionForm" (ngSubmit)="confirmTransition(incident)">
+          <h3>{{ incident.status | enumLabel }} → {{ pendingTransition | enumLabel }}</h3>
+          <mat-form-field appearance="outline" *ngIf="pendingTransition === 'CLOSED'">
+            <mat-label>Resolution summary (required)</mat-label>
+            <textarea matInput formControlName="resolutionSummary" rows="3"></textarea>
+            <mat-error>A resolution summary is required to close.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Note for the timeline</mat-label>
+            <input matInput formControlName="note" maxlength="2000">
+          </mat-form-field>
+          <div class="cs-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Confirm</button>
+            <button mat-button type="button" (click)="pendingTransition = null">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+
+      <div class="cs-grid">
+        <div class="cs-card tabs-card">
+          <mat-tab-group animationDuration="0ms">
+            <mat-tab [label]="'Alerts (' + incident.alertCount + ')'">
+              <ng-template matTabContent>
+                <app-incident-alerts [incident]="incident" (changed)="reload()"></app-incident-alerts>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Tasks (' + incident.openTaskCount + ')'">
+              <ng-template matTabContent>
+                <app-incident-tasks [incident]="incident" (changed)="reload()"></app-incident-tasks>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Evidence (' + incident.evidenceCount + ')'">
+              <ng-template matTabContent>
+                <app-incident-evidence [incident]="incident" (changed)="reload()"></app-incident-evidence>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Containment (' + incident.outstandingContainmentCount + ')'">
+              <ng-template matTabContent>
+                <app-incident-containment [incident]="incident" (changed)="reload()"></app-incident-containment>
+              </ng-template>
+            </mat-tab>
+            <mat-tab label="Timeline">
+              <ng-template matTabContent>
+                <app-incident-timeline [incident]="incident" (changed)="reload()"></app-incident-timeline>
+              </ng-template>
+            </mat-tab>
+          </mat-tab-group>
+        </div>
+
+        <aside class="side">
+          <div class="cs-card">
+            <dl class="cs-facts">
+              <div><dt>Owner</dt><dd>{{ incident.assigneeName || 'No owner' }}</dd></div>
+              <div><dt>Opened by</dt><dd>{{ incident.createdByName || '—' }}</dd></div>
+              <div><dt>Opened</dt><dd>{{ incident.createdAt | date: 'medium' }}</dd></div>
+              <div *ngIf="incident.closedAt"><dt>Closed</dt><dd>{{ incident.closedAt | date: 'medium' }}</dd></div>
+            </dl>
+            <p class="text" *ngIf="incident.description">{{ incident.description }}</p>
+            <p class="text" *ngIf="incident.resolutionSummary"><strong>Resolution:</strong> {{ incident.resolutionSummary }}</p>
+          </div>
+
+          <ng-container *ngIf="incident.capabilities.update && incident.status !== 'CLOSED'">
+            <div class="cs-card">
+              <div class="cs-card-header"><h3>Owner</h3></div>
+              <form class="cs-form" [formGroup]="ownerForm" (ngSubmit)="saveOwner(incident)">
+                <mat-form-field appearance="outline">
+                  <mat-label>Incident owner</mat-label>
+                  <mat-select formControlName="assigneeId">
+                    <mat-option value="">No owner</mat-option>
+                    <mat-option *ngFor="let user of assignees$ | async" [value]="user.id">{{ user.displayName }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <button mat-stroked-button type="submit" [disabled]="runner.busy">Save owner</button>
+              </form>
+            </div>
+
+            <div class="cs-card">
+              <div class="cs-card-header"><h3>Classification</h3></div>
+              <form class="cs-form" [formGroup]="classifyForm" (ngSubmit)="saveClassification(incident)">
+                <mat-form-field appearance="outline">
+                  <mat-label>Title</mat-label>
+                  <input matInput formControlName="title" maxlength="200">
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Severity</mat-label>
+                  <mat-select formControlName="severity">
+                    <mat-option *ngFor="let s of severities" [value]="s">{{ s | enumLabel }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Category</mat-label>
+                  <mat-select formControlName="category">
+                    <mat-option *ngFor="let c of categories" [value]="c">{{ c | enumLabel }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <button mat-stroked-button type="submit" [disabled]="runner.busy">Save classification</button>
+              </form>
+            </div>
+          </ng-container>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>
