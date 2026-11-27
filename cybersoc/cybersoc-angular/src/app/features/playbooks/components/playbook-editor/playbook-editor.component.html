@@ -1,0 +1,142 @@
+<section class="cs-page narrow-wide">
+  <a mat-button [routerLink]="existing ? ['/playbooks/playbooks', existing.summary.id] : '/playbooks/playbooks'" class="back">
+    <mat-icon>arrow_back</mat-icon> {{ existing ? existing.summary.reference : 'Playbooks' }}</a>
+  <header class="cs-page-header">
+    <div>
+      <h1>{{ existing ? 'Edit playbook' : 'New playbook' }}</h1>
+      <p>Steps run in order. Use {{ '{{' }}alert.…}} variables for alert-triggered runs and {{ '{{' }}input.name}} for values
+        given when a run is started.</p>
+    </div>
+  </header>
+
+  <form class="cs-form" [formGroup]="form" (ngSubmit)="save()">
+    <div class="cs-card cs-form">
+      <mat-form-field appearance="outline">
+        <mat-label>Name</mat-label>
+        <input matInput formControlName="name" maxlength="150" required>
+        <mat-error>A unique name is required.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Description</mat-label>
+        <textarea matInput formControlName="description" rows="2"></textarea>
+      </mat-form-field>
+      <div class="definition-grid">
+        <mat-form-field appearance="outline">
+          <mat-label>Trigger</mat-label>
+          <mat-select formControlName="triggerType">
+            <mat-option value="MANUAL">Manual</mat-option>
+            <mat-option value="ALERT">New alerts that match</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Runs per hour (alert trigger)</mat-label>
+          <input matInput type="number" formControlName="maxRunsPerHour" min="1" max="100">
+        </mat-form-field>
+      </div>
+      <div class="definition-grid" *ngIf="form.controls.triggerType.value === 'ALERT'">
+        <mat-form-field appearance="outline">
+          <mat-label>Minimum severity</mat-label>
+          <mat-select formControlName="minSeverity">
+            <mat-option value="">Any</mat-option>
+            <mat-option *ngFor="let s of severities" [value]="s">{{ s | enumLabel }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Sources (comma-separated)</mat-label>
+          <input matInput formControlName="sources" placeholder="Perimeter Firewall, Detection rule">
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Title contains</mat-label>
+          <input matInput formControlName="titleContains" maxlength="100">
+        </mat-form-field>
+      </div>
+    </div>
+
+    <h3 class="section-title">Steps</h3>
+    <div class="cs-card step-card" *ngFor="let step of steps.controls; let i = index" [formGroup]="step">
+      <div class="step-head">
+        <span class="step-no">{{ i + 1 }}</span>
+        <span class="cs-badge neutral">{{ step.controls.type.value | enumLabel }}</span>
+        <mat-form-field appearance="outline" class="grow">
+          <mat-label>Step name</mat-label>
+          <input matInput formControlName="name" maxlength="150">
+          <mat-error>A name is required.</mat-error>
+        </mat-form-field>
+        <button mat-icon-button type="button" (click)="move(i, -1)" [disabled]="i === 0" aria-label="Move step up"><mat-icon>arrow_upward</mat-icon></button>
+        <button mat-icon-button type="button" (click)="move(i, 1)" [disabled]="i === steps.length - 1" aria-label="Move step down"><mat-icon>arrow_downward</mat-icon></button>
+        <button mat-icon-button type="button" (click)="remove(i)" aria-label="Remove step"><mat-icon>delete</mat-icon></button>
+      </div>
+
+      <ng-container *ngIf="step.controls.type.value === 'ACTION'">
+        <mat-form-field appearance="outline" class="wide">
+          <mat-label>Connector action</mat-label>
+          <mat-select formControlName="actionRef">
+            <mat-option *ngFor="let a of actions" [value]="a.integrationId + '|' + a.action.key">
+              {{ a.integrationName }} · {{ a.action.label }}{{ a.status !== 'HEALTHY' ? ' (' + (a.status | lowercase) + ')' : '' }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <div class="definition-grid" formGroupName="params" *ngIf="actionOf(step) as action">
+          <mat-form-field appearance="outline" *ngFor="let p of action.action.params">
+            <mat-label>{{ p.label }}</mat-label>
+            <input matInput [formControlName]="p.key" [placeholder]="placeholder(p)">
+            <mat-error>Required.</mat-error>
+          </mat-form-field>
+        </div>
+        <div class="definition-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Attempts</mat-label>
+            <input matInput type="number" formControlName="maxAttempts" min="1" max="5">
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>First retry after (s)</mat-label>
+            <input matInput type="number" formControlName="backoffSeconds" min="0" max="3600">
+            <mat-hint>Doubles on each retry</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>If it fails</mat-label>
+            <mat-select formControlName="onFailure">
+              <mat-option value="STOP">Stop the run</mat-option>
+              <mat-option value="CONTINUE">Continue with the next step</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+      </ng-container>
+
+      <mat-form-field appearance="outline" class="wide" *ngIf="step.controls.type.value === 'APPROVAL'">
+        <mat-label>Instructions for the approver</mat-label>
+        <textarea matInput formControlName="instructions" rows="2"></textarea>
+        <mat-hint>Someone with the approve permission, other than the person who started the run, decides.</mat-hint>
+      </mat-form-field>
+
+      <ng-container *ngIf="step.controls.type.value === 'NOTIFY'">
+        <div class="definition-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Channel</mat-label>
+            <mat-select formControlName="channel">
+              <mat-option value="SOC_CHANNEL">SOC channel</mat-option>
+              <mat-option value="EMAIL">E-mail</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+        <mat-form-field appearance="outline" class="wide">
+          <mat-label>Message</mat-label>
+          <textarea matInput formControlName="message" rows="2" placeholder="Blocked {{ '{{' }}alert.destinationIp}}"></textarea>
+          <mat-hint>SIMULATED: the message is recorded, not sent.</mat-hint>
+        </mat-form-field>
+      </ng-container>
+    </div>
+
+    <div class="cs-actions add-steps">
+      <button mat-stroked-button type="button" (click)="addStep('ACTION')"><mat-icon>bolt</mat-icon> Add action</button>
+      <button mat-stroked-button type="button" (click)="addStep('APPROVAL')"><mat-icon>how_to_reg</mat-icon> Add approval</button>
+      <button mat-stroked-button type="button" (click)="addStep('NOTIFY')"><mat-icon>campaign</mat-icon> Add notification</button>
+    </div>
+    <p class="muted small">Variables: <code *ngFor="let v of variables">{{ '{{' }}{{ v }}}} </code><code>{{ '{{' }}input.name}}</code></p>
+
+    <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+    <div class="cs-actions">
+      <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">{{ existing ? 'Save changes' : 'Create draft' }}</button>
+      <a mat-button routerLink="/playbooks/playbooks">Cancel</a>
+    </div>
+  </form>
+</section>

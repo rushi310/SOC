@@ -1,0 +1,81 @@
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink="/playbooks/runs" class="back"><mat-icon>arrow_back</mat-icon> Runs</a>
+  <app-state-message *ngIf="state.status === 'loading'" type="loading" message="Loading run..."></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data as run">
+      <header class="cs-page-header">
+        <div>
+          <p class="mono">{{ run.summary.reference }}</p>
+          <h1><a [routerLink]="['/playbooks/playbooks', run.summary.playbookId]">{{ run.summary.playbookName }}</a></h1>
+          <div class="cs-actions">
+            <span class="run-status big" [attr.data-status]="run.summary.status">{{ run.summary.status | enumLabel }}</span>
+            <span class="cs-badge neutral">{{ run.summary.triggerType === 'ALERT' ? 'Started by an alert' : 'Started by ' + (run.summary.startedByName || '—') }}</span>
+            <a class="cs-badge neutral" *ngIf="run.summary.alertId" [routerLink]="['/alerts', run.summary.alertId]">{{ run.summary.alertReference }}</a>
+            <span class="muted small">{{ run.summary.startedAt | date: 'dd MMM, HH:mm:ss' }}{{
+              run.summary.finishedAt ? ' – ' + (run.summary.finishedAt | date: 'HH:mm:ss') : '' }}</span>
+          </div>
+        </div>
+        <div class="cs-actions lifecycle" *ngIf="run.capabilities.run">
+          <button mat-stroked-button type="button" *ngIf="!finished(run)" [disabled]="runner.busy" (click)="cancel(run)">Cancel run</button>
+          <button mat-flat-button color="primary" type="button" *ngIf="run.summary.status === 'FAILED'" [disabled]="runner.busy"
+                  (click)="retry(run)"><mat-icon>replay</mat-icon> Retry from the failed step</button>
+        </div>
+      </header>
+      <p class="cs-error" role="alert" *ngIf="run.summary.error && run.summary.status !== 'SUCCEEDED'">{{ run.summary.error }}</p>
+      <p class="muted small" *ngIf="run.summary.error && run.summary.status === 'SUCCEEDED'">{{ run.summary.error }}</p>
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+      <p class="simulated-note"><mat-icon>science</mat-icon> Connector actions and notifications are SIMULATED: no real system is changed and nothing is sent.</p>
+
+      <div class="cs-grid">
+        <ol class="run-steps">
+          <li class="cs-card run-step" *ngFor="let s of run.steps" [attr.data-status]="s.status">
+            <div class="step-head">
+              <span class="step-no">{{ s.index + 1 }}</span>
+              <span class="grow"><strong>{{ s.name }}</strong>
+                <small>{{ s.type | enumLabel }}{{ s.type === 'ACTION' ? ' · ' + s.definition.action + ' · attempt ' + s.attempts + ' of ' + s.maxAttempts : '' }}</small></span>
+              <span class="run-status" [attr.data-status]="s.status">{{ s.status | enumLabel }}</span>
+            </div>
+            <p class="muted small" *ngIf="s.status === 'RETRY_WAIT' && s.nextAttemptAt">Next attempt at {{ s.nextAttemptAt | date: 'HH:mm:ss' }}.</p>
+            <p class="small" *ngIf="s.output?.['message']">{{ s.output?.['message'] }}</p>
+            <p class="mono-cell small" *ngIf="outputText(s)">{{ outputText(s) }}</p>
+            <p class="cs-error" *ngIf="s.error && s.status !== 'SUCCEEDED'">{{ s.error }}</p>
+            <p class="small" *ngIf="s.decidedByName">{{ s.status === 'REJECTED' ? 'Rejected' : 'Approved' }} by {{ s.decidedByName }}{{ s.decisionNote ? ': ' + s.decisionNote : '' }}</p>
+
+            <div class="approval-box" *ngIf="s.status === 'WAITING_APPROVAL'">
+              <p class="small">{{ s.definition.instructions || 'This step needs an approval before the run continues.' }}</p>
+              <ng-container *ngIf="run.capabilities.approve; else noApprove">
+                <mat-form-field appearance="outline" class="wide">
+                  <mat-label>Note</mat-label>
+                  <input matInput [formControl]="note" maxlength="1000">
+                </mat-form-field>
+                <div class="cs-actions">
+                  <button mat-flat-button color="primary" type="button" [disabled]="runner.busy" (click)="decide(run, s, true)">Approve</button>
+                  <button mat-stroked-button type="button" [disabled]="runner.busy" (click)="decide(run, s, false)">Reject</button>
+                </div>
+              </ng-container>
+              <ng-template #noApprove><p class="muted small">Waiting for someone with the approve permission (not the person who started the run).</p></ng-template>
+            </div>
+
+            <ul class="attempts" *ngIf="s.history.length > 1 || (s.history.length === 1 && !s.history[0].success)">
+              <li *ngFor="let a of s.history" [class.failed]="!a.success">
+                <mat-icon>{{ a.success ? 'check' : (a.retryable ? 'schedule' : 'close') }}</mat-icon>
+                Attempt {{ a.attemptNo }} · {{ a.finishedAt | date: 'HH:mm:ss' }} · {{ a.message }}
+              </li>
+            </ul>
+          </li>
+        </ol>
+        <aside class="side">
+          <div class="cs-card">
+            <div class="cs-card-header"><h3>Variables</h3></div>
+            <app-state-message *ngIf="!contextEntries(run).length" type="empty" message="No variables."></app-state-message>
+            <dl class="cs-facts">
+              <div *ngFor="let e of contextEntries(run)"><dt>{{ e[0] }}</dt><dd class="mono-cell">{{ e[1] }}</dd></div>
+            </dl>
+          </div>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>

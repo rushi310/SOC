@@ -75,6 +75,13 @@ const routes: Routes = [
           import('./features/detection-engineering/detection-engineering.module').then((m) => m.DetectionEngineeringModule)
       },
       {
+        path: 'playbooks',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Automation', permissions: [Permission.PlaybooksRead] },
+        title: 'Automation · CyberSOC',
+        loadChildren: () => import('./features/playbooks/playbooks.module').then((m) => m.PlaybooksModule)
+      },
+      {
         path: 'integrations',
         canActivate: [PermissionGuard],
         data: { breadcrumb: 'Integrations', permissions: [Permission.IntegrationsRead] },

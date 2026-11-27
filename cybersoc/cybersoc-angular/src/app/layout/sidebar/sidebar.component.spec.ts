@@ -33,11 +33,11 @@ describe('SidebarComponent', () => {
 
   it('shows every section to a user with all permissions', () => {
     auth.signIn(makeUser(['dashboard.read', 'alerts.read', 'incidents.read', 'investigations.read', 'intel.read',
-      'hunts.read', 'detections.read', 'integrations.read']));
+      'hunts.read', 'detections.read', 'playbooks.read', 'integrations.read']));
     fixture.detectChanges();
 
-    expect(labels().length).toBe(8);
-    expect(labels().slice(5)).toEqual(['Threat Hunting', 'Detection Engineering', 'Integrations']);
+    expect(labels().length).toBe(9);
+    expect(labels().slice(5)).toEqual(['Threat Hunting', 'Detection Engineering', 'Automation', 'Integrations']);
   });
 
   it('emits navigated when a link is clicked (closes the mobile drawer)', () => {
