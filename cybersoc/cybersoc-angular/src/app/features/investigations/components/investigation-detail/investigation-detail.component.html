@@ -1,0 +1,142 @@
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink=".." class="back"><mat-icon>arrow_back</mat-icon> Investigations</a>
+
+  <app-state-message *ngIf="state.status === 'loading'" type="loading" message="Loading investigation..."></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data as inv">
+      <header class="cs-page-header">
+        <div>
+          <p class="mono">{{ inv.reference }}</p>
+          <h1>{{ inv.title }}</h1>
+          <div class="cs-actions">
+            <span class="cs-badge" [ngClass]="'sev-' + inv.priority.toLowerCase()">{{ inv.priority | enumLabel }} priority</span>
+            <span class="cs-status" [attr.data-status]="inv.status">{{ inv.status | enumLabel }}</span>
+            <span *ngIf="inv.verdict" class="cs-badge verdict" [ngClass]="'verdict-' + inv.verdict.toLowerCase()">
+              Verdict: {{ inv.verdict | enumLabel }}</span>
+          </div>
+        </div>
+        <div class="cs-actions lifecycle" *ngIf="inv.allowedTransitions.length">
+          <span class="label">Move to</span>
+          <button mat-stroked-button type="button" *ngFor="let target of inv.allowedTransitions"
+                  [class.active]="pendingTransition === target" [disabled]="runner.busy"
+                  (click)="chooseTransition(target)">{{ target === 'ACTIVE' && inv.status === 'CONCLUDED' ? 'Reopen' : (target | enumLabel) }}</button>
+        </div>
+      </header>
+
+      <div class="cs-card confirm" *ngIf="pendingTransition">
+        <form class="cs-form" [formGroup]="transitionForm" (ngSubmit)="confirmTransition(inv)">
+          <h3>{{ inv.status | enumLabel }} → {{ pendingTransition | enumLabel }}</h3>
+          <ng-container *ngIf="pendingTransition === 'CONCLUDED'">
+            <mat-form-field appearance="outline">
+              <mat-label>Verdict (required)</mat-label>
+              <mat-select formControlName="verdict">
+                <mat-option *ngFor="let v of verdicts" [value]="v">{{ v | enumLabel }}</mat-option>
+              </mat-select>
+              <mat-error>Choose a verdict.</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Conclusion (required)</mat-label>
+              <textarea matInput formControlName="conclusion" rows="3"
+                        placeholder="What was found, and what it means"></textarea>
+              <mat-error>A written conclusion is required.</mat-error>
+            </mat-form-field>
+          </ng-container>
+          <mat-form-field appearance="outline">
+            <mat-label>Note for the timeline</mat-label>
+            <input matInput formControlName="note" maxlength="2000">
+          </mat-form-field>
+          <div class="cs-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Confirm</button>
+            <button mat-button type="button" (click)="pendingTransition = null">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+
+      <div class="cs-grid">
+        <div class="cs-card tabs-card">
+          <mat-tab-group animationDuration="0ms">
+            <mat-tab [label]="'Links (' + (inv.alertCount + inv.incidentCount) + ')'">
+              <ng-template matTabContent>
+                <app-investigation-links [investigation]="inv" (changed)="reload()"></app-investigation-links>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Observables (' + inv.observableCount + ')'">
+              <ng-template matTabContent>
+                <app-investigation-observables [investigation]="inv" (changed)="reload()"></app-investigation-observables>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Evidence (' + inv.evidenceCount + ')'">
+              <ng-template matTabContent>
+                <app-investigation-evidence [investigation]="inv" (changed)="reload()"></app-investigation-evidence>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Notes (' + inv.noteCount + ')'">
+              <ng-template matTabContent>
+                <app-investigation-notes [investigation]="inv" (changed)="reload()"></app-investigation-notes>
+              </ng-template>
+            </mat-tab>
+            <mat-tab label="Timeline">
+              <ng-template matTabContent>
+                <app-investigation-timeline [investigation]="inv"></app-investigation-timeline>
+              </ng-template>
+            </mat-tab>
+          </mat-tab-group>
+        </div>
+
+        <aside class="side">
+          <div class="cs-card">
+            <dl class="cs-facts">
+              <div><dt>Owner</dt><dd>{{ inv.ownerName || 'No owner' }}</dd></div>
+              <div><dt>Opened by</dt><dd>{{ inv.createdByName || '—' }}</dd></div>
+              <div><dt>Opened</dt><dd>{{ inv.createdAt | date: 'medium' }}</dd></div>
+              <div *ngIf="inv.concludedAt"><dt>Concluded</dt><dd>{{ inv.concludedAt | date: 'medium' }}</dd></div>
+            </dl>
+            <p class="text" *ngIf="inv.hypothesis"><strong>Hypothesis:</strong> {{ inv.hypothesis }}</p>
+            <p class="text" *ngIf="inv.conclusion"><strong>Conclusion:</strong> {{ inv.conclusion }}</p>
+          </div>
+
+          <ng-container *ngIf="inv.capabilities.manage && inv.status !== 'CONCLUDED'">
+            <div class="cs-card">
+              <div class="cs-card-header"><h3>Owner</h3></div>
+              <form class="cs-form" [formGroup]="ownerForm" (ngSubmit)="saveOwner(inv)">
+                <mat-form-field appearance="outline">
+                  <mat-label>Investigation owner</mat-label>
+                  <mat-select formControlName="ownerId">
+                    <mat-option value="">No owner</mat-option>
+                    <mat-option *ngFor="let user of assignees$ | async" [value]="user.id">{{ user.displayName }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <button mat-stroked-button type="submit" [disabled]="runner.busy">Save owner</button>
+              </form>
+            </div>
+
+            <div class="cs-card">
+              <div class="cs-card-header"><h3>Details</h3></div>
+              <form class="cs-form" [formGroup]="editForm" (ngSubmit)="saveDetails(inv)">
+                <mat-form-field appearance="outline">
+                  <mat-label>Title</mat-label>
+                  <input matInput formControlName="title" maxlength="200">
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Priority</mat-label>
+                  <mat-select formControlName="priority">
+                    <mat-option *ngFor="let p of priorities" [value]="p">{{ p | enumLabel }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Hypothesis</mat-label>
+                  <textarea matInput formControlName="hypothesis" rows="3"></textarea>
+                </mat-form-field>
+                <button mat-stroked-button type="submit" [disabled]="runner.busy">Save details</button>
+              </form>
+            </div>
+          </ng-container>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>

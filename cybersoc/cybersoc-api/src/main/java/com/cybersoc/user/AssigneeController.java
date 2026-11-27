@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Users")
 public class AssigneeController {
 
-    public enum Capability { ALERTS, INCIDENTS }
+    public enum Capability { ALERTS, INCIDENTS, INVESTIGATIONS }
 
     private final UserDirectoryService directory;
     private final CurrentUserProvider currentUserProvider;
@@ -30,10 +30,15 @@ public class AssigneeController {
 
     @GetMapping
     @PreAuthorize("(#capability.name() == 'ALERTS' and hasAuthority('" + Permissions.ALERTS_ASSIGN + "'))"
-            + " or (#capability.name() == 'INCIDENTS' and hasAuthority('" + Permissions.INCIDENTS_UPDATE + "'))")
-    @Operation(summary = "Active users of the caller's tenant who can be assigned alerts or incident work")
+            + " or (#capability.name() == 'INCIDENTS' and hasAuthority('" + Permissions.INCIDENTS_UPDATE + "'))"
+            + " or (#capability.name() == 'INVESTIGATIONS' and hasAuthority('" + Permissions.INVESTIGATIONS_MANAGE + "'))")
+    @Operation(summary = "Active users of the caller's tenant who can be assigned alerts, incident or investigation work")
     public List<Assignee> assignees(@RequestParam Capability capability) {
-        String permission = capability == Capability.ALERTS ? Permissions.ALERTS_ASSIGN : Permissions.INCIDENTS_UPDATE;
+        String permission = switch (capability) {
+            case ALERTS -> Permissions.ALERTS_ASSIGN;
+            case INCIDENTS -> Permissions.INCIDENTS_UPDATE;
+            case INVESTIGATIONS -> Permissions.INVESTIGATIONS_MANAGE;
+        };
         return directory.eligible(currentUserProvider.require().tenantId(), permission);
     }
 }

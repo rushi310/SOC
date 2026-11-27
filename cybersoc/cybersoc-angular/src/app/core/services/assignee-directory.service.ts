@@ -11,10 +11,10 @@ export interface Assignee {
   displayName: string;
 }
 
-export type AssigneeCapability = 'ALERTS' | 'INCIDENTS';
+export type AssigneeCapability = 'ALERTS' | 'INCIDENTS' | 'INVESTIGATIONS';
 
 /**
- * Pick-list of assignable users. Lives in core because both the alert and incident features use it
+ * Pick-list of assignable users. Lives in core because the alert, incident and investigation features use it
  * (features never import each other).
  *
  * Cached per signed-in user and capability: after sign-out and sign-in as someone else (possibly another

@@ -1,0 +1,92 @@
+<div class="tab">
+  <form class="inline" *ngIf="editable" [formGroup]="observableForm" (ngSubmit)="addObservable()">
+    <mat-form-field appearance="outline">
+      <mat-label>Type</mat-label>
+      <mat-select formControlName="type">
+        <mat-option *ngFor="let t of types" [value]="t">{{ t | enumLabel }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="grow">
+      <mat-label>Value</mat-label>
+      <input matInput formControlName="value" [placeholder]="hints[observableForm.controls.type.value]" maxlength="2048">
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Note</mat-label>
+      <input matInput formControlName="note" maxlength="1000">
+    </mat-form-field>
+    <button mat-stroked-button type="submit" [disabled]="runner.busy">Add observable</button>
+  </form>
+  <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+
+  <ng-container *ngIf="state$ | async as state">
+    <app-state-message *ngIf="state.status === 'loading'" type="loading"></app-state-message>
+    <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" [retryable]="false"></app-state-message>
+    <ng-container *ngIf="state.status === 'ready'">
+      <app-state-message *ngIf="!state.data.observables.length" type="empty"
+                         message="No observables yet. Record the IPs, domains, hosts and accounts you find."></app-state-message>
+      <ul class="rows observables">
+        <li *ngFor="let o of state.data.observables; trackBy: trackById">
+          <span class="cs-badge neutral">{{ o.type | enumLabel }}</span>
+          <span class="grow"><span class="mono">{{ o.value }}</span>
+            <small>{{ o.note ? o.note + ' · ' : '' }}{{ o.addedByName || '—' }} · {{ o.addedAt | date: 'dd MMM, HH:mm' }}
+              · {{ o.relationshipCount }} relationship(s)</small></span>
+          <button mat-icon-button type="button" *ngIf="editable" [disabled]="runner.busy" (click)="removeObservable(o)"
+                  [attr.aria-label]="'Remove ' + o.value"><mat-icon>delete_outline</mat-icon></button>
+        </li>
+      </ul>
+
+      <ng-container *ngIf="state.data.observables.length > 1">
+        <h4 class="section-title">Relationships ({{ state.data.relationships.length }})</h4>
+        <form class="inline" *ngIf="editable" [formGroup]="relationshipForm" (ngSubmit)="addRelationship()">
+          <mat-form-field appearance="outline">
+            <mat-label>Source</mat-label>
+            <mat-select formControlName="sourceId">
+              <mat-option *ngFor="let o of state.data.observables" [value]="o.id">{{ o.value }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Relation</mat-label>
+            <mat-select formControlName="relation">
+              <mat-option *ngFor="let r of relations" [value]="r">{{ r | enumLabel }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Target</mat-label>
+            <mat-select formControlName="targetId">
+              <mat-option *ngFor="let o of state.data.observables" [value]="o.id">{{ o.value }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="grow">
+            <mat-label>Note</mat-label>
+            <input matInput formControlName="note" maxlength="500">
+          </mat-form-field>
+          <button mat-stroked-button type="submit" [disabled]="runner.busy">Add relationship</button>
+        </form>
+
+        <div class="relationship-layout">
+          <svg class="relationship-map" [attr.viewBox]="'0 0 ' + mapSize + ' ' + mapSize" role="img"
+               aria-label="Relationship map of the observables">
+            <line *ngFor="let e of state.data.edges; trackBy: trackById" [attr.x1]="e.x1" [attr.y1]="e.y1"
+                  [attr.x2]="e.x2" [attr.y2]="e.y2"><title>{{ e.label }}</title></line>
+            <g *ngFor="let n of state.data.nodes; trackBy: trackById" [attr.transform]="'translate(' + n.x + ',' + n.y + ')'"
+               [attr.data-type]="n.type">
+              <circle r="7"></circle>
+              <text y="20" text-anchor="middle">{{ n.label }}</text>
+            </g>
+          </svg>
+          <ul class="rows grow">
+            <li *ngIf="!state.data.relationships.length" class="muted">No relationships yet.</li>
+            <li *ngFor="let r of state.data.relationships; trackBy: trackById">
+              <span class="grow"><span class="mono">{{ r.sourceValue }}</span>
+                <span class="relation">{{ r.relation | enumLabel }}</span>
+                <span class="mono">{{ r.targetValue }}</span>
+                <small *ngIf="r.note">{{ r.note }}</small></span>
+              <button mat-icon-button type="button" *ngIf="editable" [disabled]="runner.busy" (click)="removeRelationship(r)"
+                      aria-label="Remove relationship"><mat-icon>link_off</mat-icon></button>
+            </li>
+          </ul>
+        </div>
+      </ng-container>
+    </ng-container>
+  </ng-container>
+</div>

@@ -17,6 +17,8 @@ public final class Permissions {
     /** Added by V4: approve or reject containment actions (four-eyes). */
     public static final String CONTAINMENT_APPROVE = "containment.approve";
     public static final String INVESTIGATIONS_READ = "investigations.read";
+    /** Added by V5: create and work investigations. */
+    public static final String INVESTIGATIONS_MANAGE = "investigations.manage";
     public static final String INTEL_READ = "intel.read";
     public static final String PLAYBOOKS_APPROVE = "playbooks.approve";
     public static final String DETECTIONS_DEPLOY = "detections.deploy";

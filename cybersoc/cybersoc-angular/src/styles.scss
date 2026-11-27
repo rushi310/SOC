@@ -245,8 +245,16 @@ button:not(:disabled) {
   &[data-status='NEW']::before, &[data-status='OPEN']::before { color: var(--cs-accent); }
   &[data-status='IN_PROGRESS']::before, &[data-status='INVESTIGATING']::before { color: #fbbf24; }
   &[data-status='ESCALATED']::before, &[data-status='CONTAINED']::before { color: #fb923c; }
-  &[data-status='CLOSED']::before { color: var(--cs-low); }
+  &[data-status='CLOSED']::before, &[data-status='CONCLUDED']::before { color: var(--cs-low); }
+  &[data-status='ACTIVE']::before { color: #fbbf24; }
+  &[data-status='ON_HOLD']::before { color: #a7b4c8; }
 }
+
+/* Investigation verdicts */
+.cs-badge.verdict-malicious    { background: #451f2b; color: #fb7185; }
+.cs-badge.verdict-suspicious   { background: #45301e; color: #fb923c; }
+.cs-badge.verdict-benign       { background: #153c32; color: #4ade80; }
+.cs-badge.verdict-inconclusive { background: var(--cs-surface-elevated); color: #a7b4c8; }
 
 .cs-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 960px) { .cs-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -289,6 +297,22 @@ button:not(:disabled) {
   .grow { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
   small { display: block; margin-top: 2px; font-size: 11px; color: var(--cs-text-muted); }
   .compact { width: 150px; margin-bottom: -1.25em; }
+}
+.tab .section-title { margin: 20px 0 8px; font-size: 13px; font-weight: 600; }
+.tab .muted { color: var(--cs-text-muted); }
+.tab .relation { margin: 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--cs-text-muted); }
+
+/* Investigation relationship map (inline SVG, circular layout) */
+.relationship-layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.relationship-layout > .grow { flex: 1 1 260px; min-width: 0; }
+.relationship-map {
+  flex: 0 1 360px; width: 100%; max-width: 360px; background: var(--cs-surface-elevated); border-radius: 8px;
+  line { stroke: #4b5b73; stroke-width: 1.5; }
+  circle { fill: var(--cs-accent); }
+  text { fill: var(--cs-text); font-size: 10px; font-family: ui-monospace, Consolas, monospace; }
+  g[data-type='IP_ADDRESS'] circle { fill: #fb923c; }
+  g[data-type='FILE_HASH'] circle { fill: #fb7185; }
+  g[data-type='HOSTNAME'] circle, g[data-type='USER_ACCOUNT'] circle { fill: #4ade80; }
 }
 .narrow { max-width: 640px; }
 

@@ -96,6 +96,19 @@ public class AlertService {
         return queries.forIncident(tenantId, incidentId);
     }
 
+    /**
+     * References (ALT-000123) of those given alerts that exist in the tenant. Lets other modules (investigations,
+     * threat intelligence) validate links without reading the alert tables; missing ids are simply absent.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> references(UUID tenantId, Collection<UUID> alertIds) {
+        Map<UUID, String> references = new HashMap<>();
+        if (!alertIds.isEmpty()) {
+            alerts.findByTenantIdAndIdIn(tenantId, alertIds).forEach(a -> references.put(a.getId(), a.getReference()));
+        }
+        return references;
+    }
+
     // ---- analyst actions -----------------------------------------------------------
 
     @Transactional

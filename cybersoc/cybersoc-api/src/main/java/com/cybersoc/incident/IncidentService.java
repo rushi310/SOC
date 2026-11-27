@@ -29,6 +29,7 @@ import com.cybersoc.user.UserDirectoryService;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -104,6 +105,20 @@ public class IncidentService {
                 s.slaBreached(), row.resolutionSummary(), row.resolvedAt(), row.closedAt(), s.createdAt(), s.updatedAt(),
                 row.version(), s.alertCount(), row.openTaskCount(), row.evidenceCount(),
                 row.outstandingContainmentCount(), transitions, capabilities);
+    }
+
+    /**
+     * References (INC-000123) of those given incidents that exist in the tenant, for modules that link to incidents
+     * (investigations) without reading the incident tables. Missing ids are simply absent.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> references(UUID tenantId, Collection<UUID> incidentIds) {
+        Map<UUID, String> references = new HashMap<>();
+        if (!incidentIds.isEmpty()) {
+            incidents.findByTenantIdAndIdIn(tenantId, incidentIds)
+                    .forEach(i -> references.put(i.getId(), i.getReference()));
+        }
+        return references;
     }
 
     @Transactional(readOnly = true)
