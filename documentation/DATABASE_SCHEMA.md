@@ -38,6 +38,8 @@ tenants 1───* users *───* roles *───* permissions
 | V1 | `V1__create_tenants.sql` | `tenants` |
 | V2 | `V2__identity_and_access.sql` | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `refresh_sessions`, `audit_logs`, role/permission catalogue |
 | V3 | `V3__security_operations_core.sql` | `integrations`, `alerts`, `incidents`, `assets` (core columns; extended in Phases 4, 5, 11, 12) |
+| V5 | `V5__investigation_workspace.sql` | `investigations` (INV-…), links to alerts and incidents, `investigation_observables`, `investigation_relationships` (both ends in the same investigation), `investigation_evidence`, `investigation_notes`, `investigation_events`; permission `investigations.manage` |
+| V6 | `V6__threat_intelligence.sql` | `threat_actors`, `campaigns`, `indicators`, `indicator_enrichments`, `indicator_alerts`, `investigation_indicators`, `intel_reports` (TIR-…), `intel_report_indicators`; IP indexes on `alerts` for sightings; permission `intel.manage` |
 | V4 | `V4__alert_operations_and_incident_management.sql` | Alert disposition/resolution/incident link, `alert_events`; incident classification/ownership/resolution, `incident_tasks`, `incident_evidence`, `incident_events`, `containment_actions`; composite tenant FKs; permission `containment.approve`; backfill of existing closed rows |
 
 | Seed (local/test only) | Contents |
@@ -46,6 +48,8 @@ tenants 1───* users *───* roles *───* permissions
 | `R__02_demo_users.sql` | One synthetic user per role + extra analysts (BCrypt hashes) |
 | `R__03_demo_security_data.sql` | 8 simulated integrations, ~1,300 assets, ~1,800 alerts over 30 days (closed ones with dispositions), ~60 incidents (categorised) |
 | `R__04_demo_incident_workspace.sql` | Links escalated alerts to open incidents; two tasks and timeline entries per open incident |
+| `R__05_demo_investigations.sql` | Three investigations (active, open, concluded benign) with links, observables, relationships, evidence, notes |
+| `R__06_demo_threat_intel.sql` | Two fictional actors, two campaigns, seven indicators (documentation IPs/domains only), a published and a draft report |
 
 ## Tables
 
@@ -104,6 +108,20 @@ is revoked (`REUSE_DETECTED`). `absolute_expires_at` caps the whole family (30 d
 
 Every V4 child table references its parent with a composite key `(tenant_id, parent_id)`, so the database rejects a
 row whose parent belongs to another tenant.
+
+### Investigations (V5) and threat intelligence (V6)
+| Table | Key columns | Constraints / indexes |
+|---|---|---|
+| `investigations` | `reference` (INV-…), `title`, `hypothesis`, `status`, `priority`, `verdict`, `conclusion`, `owner_id`, `concluded_at`, `version` | status/priority/verdict checks; **CONCLUDED ⇔ verdict + conclusion + concluded_at** |
+| `investigation_alerts`, `investigation_incidents`, `investigation_indicators` | `investigation_id`, target id, `linked_by`, `linked_at` | PK (investigation, target); composite tenant FKs on both sides |
+| `investigation_observables` | `type`, `value` (normalised), `note`, `added_by` | `UNIQUE (investigation_id, type, value)`; lookup index `(tenant_id, type, value)` |
+| `investigation_relationships` | `source_id`, `target_id`, `relation` | FKs `(investigation_id, source/target_id)` → same investigation, `ON DELETE CASCADE`; no self-links; unique per relation |
+| `investigation_evidence`, `investigation_notes`, `investigation_events` | as incidents | immutable / append-only |
+| `threat_actors`, `campaigns` | name (unique per tenant, case-insensitive), aliases JSONB, motivation, sophistication / status, objective, dates | first_seen ≤ last_seen |
+| `indicators` | `type`, `value`, `hash_algorithm`, `reputation`, `confidence`, `score_source`, `status`, `tlp`, `tags` JSONB, `actor_id`, `campaign_id`, seen/expiry/enriched dates | `UNIQUE (tenant_id, type, value)`; hash algorithm set iff FILE_HASH; scores 0–100 |
+| `indicator_enrichments` | `provider`, `verdict`, `score`, `summary`, `details` JSONB, **`simulated`** | append-only history |
+| `indicator_alerts`, `intel_report_indicators` | association rows | composite tenant FKs |
+| `intel_reports` | `reference` (TIR-…), `title`, `summary`, `body`, `tlp`, `status`, `published_at` | PUBLISHED ⇔ published_at, and needs summary + body |
 
 ## Dashboard metric definitions
 | Metric | Definition (tenant-scoped, UTC) |

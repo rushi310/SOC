@@ -7,9 +7,9 @@ updated docs, a completion report and a stop for review.
 |---|---|---|---|
 | 1 | 0 + 1 (+1.1) | Audit, architecture, foundation; monorepo migration, Bootstrap removal | ✅ Approved |
 | 2 | 2 + 3 | Authentication & RBAC; dashboard backend integration | ✅ Approved, committed |
-| 3 | 4 + 5 | Alert Operations (server-side queue, details, assignment, status workflow, escalation); Incident Management (lifecycle, tasks, evidence, containment approval) | ✅ Done (awaiting review) |
-| 4 | 6 + 7 | Investigation Workspace; Threat Intelligence | Next |
-| 5 | 8 + 9 | Threat Hunting; Detection Engineering | |
+| 3 | 4 + 5 | Alert Operations (server-side queue, details, assignment, status workflow, escalation); Incident Management (lifecycle, tasks, evidence, containment approval) | ✅ Approved, committed |
+| 4 | 6 + 7 | Investigation Workspace (links, observables, relationships, evidence, notes, verdicts); Threat Intelligence (IOCs, scoring, simulated enrichment, actors, campaigns, reports) | ✅ Done (awaiting review) |
+| 5 | 8 + 9 | Threat Hunting; Detection Engineering | Next |
 | 6 | 10 + 11 | Automation & Playbooks; Integrations (replaces the simulated telemetry generator) | |
 | 7 | 12 + 13 | Assets & Exposure; Reports & Administration (incl. password reset, user/role admin, audit UI) | |
 | 8 | 14 + 15 | Testing & security hardening; Docker, CI/CD, Kubernetes, AWS, monitoring | |
@@ -125,6 +125,39 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 | Demo data ages: "last 24 h" KPIs rely on the simulator once seed data is older than a day | `docker compose down -v` re-seeds fresh data |
 
 ---
+
+## Batch 4: Phase 6 (Investigation Workspace) + Phase 7 (Threat Intelligence)
+
+Design (data model, lifecycle, scoring, API, permission matrix, Angular structure):
+[INVESTIGATIONS_AND_THREAT_INTEL.md](INVESTIGATIONS_AND_THREAT_INTEL.md).
+
+### Delivered
+| Area | What |
+|---|---|
+| Schema | V5: investigations and their workspace tables; V6: actors, campaigns, indicators, enrichment history, intel reports, indicator ↔ alert/investigation/report links; composite tenant FKs throughout; permissions `investigations.manage`, `intel.manage` |
+| Investigation API | Search, create (optionally from alerts/incidents), lifecycle with verdict, owner, links to alerts/incidents/indicators, normalised observables, typed relationships, evidence, notes, timeline; read-only once concluded |
+| Threat intel API | Indicator CRUD with refanging/normalisation and duplicate detection, analyst vs enrichment scoring (pinned analyst scores), status and TLP, **SIMULATED** enrichment providers with history, IP sightings in alerts, actors, campaigns, draft → published reports |
+| Cross-links | Promote an observable to an indicator; observables show the matching indicator's verdict; alert page shows linked and IP-matching indicators |
+| Audit | Every change writes an audit row in the same transaction; access-denied rows for long paths are no longer lost (fix) |
+| Angular | Investigation list, create, workspace (links, observables + relationship map, evidence, notes, timeline); Threat Intelligence section (indicators, actors, campaigns, reports); placeholders removed |
+| UI fix | Inline "add" forms no longer show their emptied required fields in red after a successful submit (field errors appear once touched; `TOUCHED_ERROR_STATE` in each workspace module) |
+
+### Batch 4 verification (browser)
+1. Start everything as in the README; the first start applies V5, V6 and the `R__05`/`R__06` seeds.
+2. Sign in as `hunter@cybersoc.example` → **Investigations** → *Beaconing from finance workstation*: links, observables
+   (IOC badges on the C2 IP and domain), relationship map, evidence, notes, timeline.
+3. **Observables**: add `hxxp://bad[.]example/x` as a URL: it is stored as `http://bad.example/x`. There is no
+   "Promote to IOC" button for the hunter (no `intel.manage`).
+4. Sign in as `intel@cybersoc.example`, open the same investigation → **Promote to IOC** on the new URL → it now
+   shows an IOC badge and appears under Links → Indicators.
+5. **Threat Intelligence → Indicators** → open `192.0.2.200` → **Enrich now**: two results labelled SIMULATED, the
+   score and confidence are set. Open `203.0.113.45` (analyst score) → **Enrich now** keeps the pinned score.
+6. **Reports**: the draft is visible to the intel analyst; sign in as `tier2@cybersoc.example`: only the published
+   report is listed, and it is read-only.
+7. Sign in as `tier1@cybersoc.example` → `/investigations` → Access denied; Threat Intelligence is readable.
+
+### Known issues / not in scope
+See [INVESTIGATIONS_AND_THREAT_INTEL.md §8](INVESTIGATIONS_AND_THREAT_INTEL.md#8-not-in-scope-scheduled).
 
 ## Batch 3: Phase 4 (Alert Operations) + Phase 5 (Incident Management)
 

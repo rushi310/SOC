@@ -168,4 +168,8 @@ returning DTO records directly.
 | ADR-21 | Composite tenant foreign keys on V4 tables | The database itself refuses cross-tenant links, behind the service checks |
 | ADR-22 | Separate `containment.approve` permission and four-eyes CHECK | Destructive actions need a second person; enforced in code and data |
 | ADR-23 | List filters live in the URL | Shareable, reload-safe views; the route drives requests and `switchMap` cancels stale ones |
+| ADR-24 | One shared `ObservableNormalizer` for observables and indicators | Defanged, mixed-case or differently written values are stored once and match each other across modules |
+| ADR-25 | Enrichment behind an `EnrichmentProvider` interface, simulated providers only | Scoring, history and UI are real today; authorised feeds plug in later without touching callers |
+| ADR-26 | Analyst scores are pinned; enrichment never overwrites them | A human assessment outranks automated feeds until the analyst releases it |
+| ADR-27 | Investigations depend on the intel module, never the reverse | No cycle: investigations call `IndicatorService` to link/promote; intel only reads the link table for display |
 | ADR-18 | Dev proxy keeps the browser `Host` (`changeOrigin: false`) | With `changeOrigin: true`, Spring saw same-origin POSTs as cross-origin and rejected them (403); mirrors how Nginx forwards `Host` |

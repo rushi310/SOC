@@ -93,9 +93,23 @@ Full contracts, state machines and the permission matrix: [ALERTS_AND_INCIDENTS.
 | `/alerts` | `GET` search (q, severity, status, assignee, source, incidentId, from, to, sort, page, size) · `GET /{id}` · `GET /{id}/events` · `POST /{id}/assign|start|escalate|close|reopen|comments` |
 | `/incidents` | `GET` search · `POST` create · `GET|PATCH /{id}` · `POST /{id}/assign|transition|notes` · `GET|POST /{id}/alerts` · `DELETE /{id}/alerts/{alertId}` · `GET|POST /{id}/tasks` · `PATCH /{id}/tasks/{taskId}` · `GET|POST /{id}/evidence` · `GET /{id}/timeline` |
 | `/incidents/{id}/containment-actions` | `GET` · `POST` request · `POST /{aid}/approve|reject|execute|cancel` |
-| `/users/assignees` | `GET ?capability=ALERTS|INCIDENTS` |
+| `/users/assignees` | `GET ?capability=ALERTS|INCIDENTS|INVESTIGATIONS` |
 
-**Concurrency:** state-changing alert and incident requests carry the `version` the client last read. A stale version
+## Investigations and threat intelligence (Batch 4)
+
+Full contracts, lifecycle, scoring rules and the permission matrix:
+[INVESTIGATIONS_AND_THREAT_INTEL.md](INVESTIGATIONS_AND_THREAT_INTEL.md#5-api-apiv1-bearer-jwt).
+
+| Resource | Endpoints |
+|---|---|
+| `/investigations` | `GET` search · `POST` create · `GET|PATCH /{id}` · `POST /{id}/assign|transition` · `GET|POST /{id}/alerts|incidents|indicators` · `DELETE` a link · `GET|POST /{id}/observables` · `DELETE /{id}/observables/{oid}` · `POST /{id}/observables/{oid}/promote` · `GET|POST /{id}/relationships` · `DELETE /{id}/relationships/{rid}` · `GET|POST /{id}/evidence|notes` · `GET /{id}/timeline` |
+| `/intel/indicators` | `GET` search · `POST` · `GET /lookup` · `GET|PATCH /{id}` · `POST /{id}/score|status|enrich` · `GET /{id}/enrichments|investigations|reports` · `GET|POST /{id}/alerts` · `DELETE /{id}/alerts/{alertId}` |
+| `/intel/alerts/{alertId}/indicators` | `GET` linked and IP-matching indicators |
+| `/intel/actors`, `/intel/campaigns` | `GET` · `POST` · `GET|PATCH /{id}` |
+| `/intel/reports` | `GET` · `POST` · `GET|PATCH /{id}` · `POST /{id}/publish` · `GET|POST /{id}/indicators` · `DELETE /{id}/indicators/{indicatorId}` |
+| `/intel/providers` | `GET` enrichment providers (all SIMULATED) |
+
+**Concurrency:** state-changing alert, incident, investigation and intel requests carry the `version` the client last read. A stale version
 returns `409 CONCURRENT_MODIFICATION` instead of overwriting a colleague's change.
 
 ## System
