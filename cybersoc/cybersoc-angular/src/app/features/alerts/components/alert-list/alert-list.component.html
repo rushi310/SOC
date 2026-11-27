@@ -1,104 +1,116 @@
-<div class="alert-page">
-    <div class="page-header">
-        <div>
-            <h1>Alert Operations</h1>
-            <p>Monitor, investigate and manage security alerts.</p>
-        </div>
-        <div class="alert-count">
-            Total Alerts <strong>{{ filteredCount }}</strong>
-        </div>
+<section class="cs-page" *ngIf="vm$ | async as vm">
+  <header class="cs-page-header">
+    <div>
+      <h1>Alert Operations</h1>
+      <p>Triage, assign and resolve detections. Filters run on the server and are kept in the URL.</p>
     </div>
-
-    <div class="filter-card">
-        <div class="search-box">
-            <mat-icon>search</mat-icon>
-            <input type="text" placeholder="Search by alert, ID or IP address..."
-                   aria-label="Search alerts" (input)="onSearch($event)">
-        </div>
-        <select aria-label="Filter by severity" (change)="onSeverityChange($event)">
-            <option value="All">All Severities</option>
-            <option value="Critical">Critical</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
-        </select>
-        <select aria-label="Filter by status" (change)="onStatusChange($event)">
-            <option value="All">All Statuses</option>
-            <option value="New">New</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Escalated">Escalated</option>
-            <option value="Closed">Closed</option>
-        </select>
+    <div class="cs-actions">
+      <button mat-stroked-button type="button" *appHasPermission="permission.IncidentsUpdate"
+              [disabled]="!selected.size" (click)="createIncident()">
+        <mat-icon>crisis_alert</mat-icon> Create incident ({{ selected.size }})
+      </button>
+      <button mat-icon-button type="button" aria-label="Refresh alerts" (click)="refresh()">
+        <mat-icon>refresh</mat-icon>
+      </button>
     </div>
+  </header>
 
-    <div class="table-card">
-        <div class="table-wrapper">
-            <table mat-table [dataSource]="dataSource" matSort matSortActive="createdAt" matSortDirection="desc">
+  <form class="cs-filters" [formGroup]="filters" role="search">
+    <mat-form-field appearance="outline" class="grow">
+      <mat-label>Search</mat-label>
+      <mat-icon matPrefix>search</mat-icon>
+      <input matInput formControlName="q" placeholder="Reference, title or IP address" maxlength="100">
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Severity</mat-label>
+      <mat-select formControlName="severity" multiple>
+        <mat-option *ngFor="let s of severities" [value]="s">{{ s | enumLabel }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Status</mat-label>
+      <mat-select formControlName="status" multiple>
+        <mat-option *ngFor="let s of statuses" [value]="s">{{ s | enumLabel }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Assignee</mat-label>
+      <mat-select formControlName="assignee">
+        <mat-option value="">Anyone</mat-option>
+        <mat-option value="me">Assigned to me</mat-option>
+        <mat-option value="unassigned">Unassigned</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <button mat-button type="button" (click)="clearFilters()">Reset</button>
+  </form>
 
-                <ng-container matColumnDef="id">
-                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Alert ID</th>
-                    <td mat-cell *matCellDef="let alert" class="alert-id">{{ alert.id }}</td>
-                </ng-container>
+  <div class="cs-card cs-table-card">
+    <ng-container [ngSwitch]="vm.state.status">
+      <app-state-message *ngSwitchCase="'loading'" type="loading" message="Loading alerts..."></app-state-message>
+      <app-state-message *ngSwitchCase="'error'" type="error" [message]="vm.state.status === 'error' ? vm.state.error.message : ''"
+                         (retry)="refresh()"></app-state-message>
 
-                <ng-container matColumnDef="title">
-                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Alert Details</th>
-                    <td mat-cell *matCellDef="let alert" class="alert-title">
-                        {{ alert.title }}
-                        <small>{{ alert.destinationIp }}</small>
-                    </td>
-                </ng-container>
+      <ng-container *ngSwitchCase="'ready'">
+        <ng-container *ngIf="vm.state.status === 'ready'">
+          <app-state-message *ngIf="!vm.state.data.content.length" type="empty"
+                             message="No alerts match these filters."></app-state-message>
 
-                <ng-container matColumnDef="severity">
-                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Severity</th>
-                    <td mat-cell *matCellDef="let alert">
-                        <span class="severity-badge" [ngClass]="getSeverityClass(alert.severity)">{{ alert.severity }}</span>
-                    </td>
-                </ng-container>
+          <div class="cs-table-scroll" *ngIf="vm.state.data.content.length">
+            <table mat-table [dataSource]="vm.state.data.content" [trackBy]="trackById" matSort
+                   [matSortActive]="vm.query.sort" [matSortDirection]="vm.query.direction" matSortDisableClear
+                   (matSortChange)="onSort($event)">
+              <ng-container matColumnDef="select">
+                <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Select</span></th>
+                <td mat-cell *matCellDef="let a">
+                  <mat-checkbox [checked]="selected.has(a.id)" [disabled]="!!a.incidentId" (click)="$event.stopPropagation()"
+                                (change)="toggle(a)" [attr.aria-label]="'Select ' + a.reference"></mat-checkbox>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="reference">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Alert</th>
+                <td mat-cell *matCellDef="let a" class="ref">{{ a.reference }}</td>
+              </ng-container>
+              <ng-container matColumnDef="title">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Details</th>
+                <td mat-cell *matCellDef="let a">
+                  <a class="title" [routerLink]="[a.id]" (click)="$event.stopPropagation()">{{ a.title }}</a>
+                  <small>{{ a.sourceIp || '—' }} → {{ a.destinationIp || '—' }}
+                    <span *ngIf="a.incidentReference" class="cs-badge neutral">{{ a.incidentReference }}</span></small>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="severity">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Severity</th>
+                <td mat-cell *matCellDef="let a">
+                  <span class="cs-badge" [ngClass]="'sev-' + a.severity.toLowerCase()">{{ a.severity | enumLabel }}</span>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="status">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
+                <td mat-cell *matCellDef="let a"><span class="cs-status" [attr.data-status]="a.status">{{ a.status | enumLabel }}</span></td>
+              </ng-container>
+              <ng-container matColumnDef="assignee">
+                <th mat-header-cell *matHeaderCellDef>Assignee</th>
+                <td mat-cell *matCellDef="let a">{{ a.assigneeName || 'Unassigned' }}</td>
+              </ng-container>
+              <ng-container matColumnDef="source">
+                <th mat-header-cell *matHeaderCellDef>Source</th>
+                <td mat-cell *matCellDef="let a">{{ a.source }}</td>
+              </ng-container>
+              <ng-container matColumnDef="detectedAt">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Detected</th>
+                <td mat-cell *matCellDef="let a">{{ a.detectedAt | date: 'dd MMM, HH:mm' }}</td>
+              </ng-container>
 
-                <ng-container matColumnDef="status">
-                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
-                    <td mat-cell *matCellDef="let alert">
-                        <span class="status-badge" [ngClass]="getStatusClass(alert.status)">{{ alert.status }}</span>
-                    </td>
-                </ng-container>
-
-                <ng-container matColumnDef="sourceIp">
-                    <th mat-header-cell *matHeaderCellDef>Source IP</th>
-                    <td mat-cell *matCellDef="let alert">{{ alert.sourceIp }}</td>
-                </ng-container>
-
-                <ng-container matColumnDef="source">
-                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Detection Source</th>
-                    <td mat-cell *matCellDef="let alert">{{ alert.source }}</td>
-                </ng-container>
-
-                <ng-container matColumnDef="assignedTo">
-                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Assigned To</th>
-                    <td mat-cell *matCellDef="let alert">{{ alert.assignedTo }}</td>
-                </ng-container>
-
-                <ng-container matColumnDef="createdAt">
-                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Created At</th>
-                    <td mat-cell *matCellDef="let alert">{{ alert.createdAt | date:'dd MMM yyyy, HH:mm' }}</td>
-                </ng-container>
-
-                <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-
-                <!-- Rendered by MatTable when there are no rows to show -->
-                <tr class="mat-row" *matNoDataRow>
-                    <td class="empty-state" [attr.colspan]="displayedColumns.length">
-                        <ng-container *ngIf="isLoading">Loading alerts...</ng-container>
-                        <ng-container *ngIf="!isLoading && loadError">
-                            Alerts could not be loaded. <button type="button" class="retry-link" (click)="loadAlerts()">Retry</button>
-                        </ng-container>
-                        <ng-container *ngIf="!isLoading && !loadError">No alerts match the current filters.</ng-container>
-                    </td>
-                </tr>
+              <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+              <tr mat-row *matRowDef="let row; columns: columns" class="clickable" (click)="open(row)"></tr>
             </table>
-        </div>
+          </div>
 
-        <mat-paginator [pageSize]="5" [pageSizeOptions]="[5, 10, 25]" showFirstLastButtons
-                       aria-label="Select alerts page"></mat-paginator>
-    </div>
-</div>
+          <mat-paginator [length]="vm.state.data.totalElements" [pageIndex]="vm.query.page" [pageSize]="vm.query.size"
+                         [pageSizeOptions]="pageSizes" showFirstLastButtons (page)="onPage($event)"
+                         aria-label="Alert pages"></mat-paginator>
+        </ng-container>
+      </ng-container>
+    </ng-container>
+  </div>
+</section>

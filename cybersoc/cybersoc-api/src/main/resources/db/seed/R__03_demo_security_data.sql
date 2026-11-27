@@ -107,7 +107,8 @@ BEGIN
 
         INSERT INTO alerts (tenant_id, title, description, severity, status, source, integration_id,
                             source_ip, destination_ip, assignee_id, risk_score,
-                            occurred_at, detected_at, closed_at, created_at, updated_at)
+                            occurred_at, detected_at, closed_at, created_at, updated_at,
+                            disposition, resolution_note)
         VALUES (v_tenant,
                 v_titles[1 + floor(random() * array_length(v_titles, 1))::int],
                 'Synthetic alert generated for the CyberSOC demo environment.',
@@ -121,7 +122,11 @@ BEGIN
                 CASE v_severity WHEN 'CRITICAL' THEN 85 WHEN 'HIGH' THEN 65 WHEN 'MEDIUM' THEN 40 ELSE 15 END
                     + floor(random() * 15)::int,
                 v_detected - random() * interval '20 minutes',
-                v_detected, v_closed, v_detected, coalesce(v_closed, v_detected));
+                v_detected, v_closed, v_detected, coalesce(v_closed, v_detected),
+                CASE WHEN v_status = 'CLOSED' THEN
+                    (ARRAY['FALSE_POSITIVE', 'FALSE_POSITIVE', 'BENIGN_POSITIVE', 'TRUE_POSITIVE', 'DUPLICATE'])
+                        [1 + floor(random() * 5)::int] END,
+                CASE WHEN v_status = 'CLOSED' THEN 'Synthetic triage outcome (demo data).' END);
     END LOOP;
 
     UPDATE integrations i
@@ -153,11 +158,16 @@ BEGIN
         END IF;
 
         INSERT INTO incidents (tenant_id, title, description, severity, status, assignee_id,
-                               sla_due_at, resolved_at, created_at, updated_at)
+                               sla_due_at, resolved_at, created_at, updated_at,
+                               category, closed_at, resolution_summary)
         VALUES (v_tenant, v_titles[1 + floor(random() * array_length(v_titles, 1))::int],
                 'Synthetic incident generated for the CyberSOC demo environment.',
                 v_severity, v_status,
                 v_responders[1 + floor(random() * array_length(v_responders, 1))::int],
-                v_created + v_sla_hours * interval '1 hour', v_resolved, v_created, coalesce(v_resolved, v_created));
+                v_created + v_sla_hours * interval '1 hour', v_resolved, v_created, coalesce(v_resolved, v_created),
+                (ARRAY['MALWARE', 'PHISHING', 'DATA_EXFILTRATION', 'UNAUTHORIZED_ACCESS', 'MALWARE',
+                       'UNAUTHORIZED_ACCESS', 'INSIDER_THREAT', 'PHISHING'])[1 + floor(random() * 8)::int],
+                v_resolved,
+                CASE WHEN v_status = 'CLOSED' THEN 'Synthetic resolution (demo data).' END);
     END LOOP;
 END $$;

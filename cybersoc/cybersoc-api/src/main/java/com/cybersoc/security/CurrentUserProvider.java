@@ -17,6 +17,15 @@ public class CurrentUserProvider {
         return find().orElseThrow(() -> new AuthenticationCredentialsNotFoundException("No authenticated user"));
     }
 
+    /**
+     * Whether the caller's token grants a permission. Used to tell the UI which actions are available
+     * (endpoints still enforce permissions with @PreAuthorize).
+     */
+    public boolean hasPermission(String permission) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> permission.equals(a.getAuthority()));
+    }
+
     public Optional<CurrentUser> find() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth instanceof JwtAuthenticationToken token) {

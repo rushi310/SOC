@@ -2,6 +2,8 @@ package com.cybersoc.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Who is calling, for audit logs and rate limiting.
@@ -22,5 +24,13 @@ public record ClientInfo(String ipAddress, String userAgent) {
 
     public static ClientInfo unknown() {
         return new ClientInfo(null, null);
+    }
+
+    /** The client of the HTTP request being handled on this thread, or unknown outside a request. */
+    public static ClientInfo current() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return from(attributes.getRequest());
+        }
+        return unknown();
     }
 }

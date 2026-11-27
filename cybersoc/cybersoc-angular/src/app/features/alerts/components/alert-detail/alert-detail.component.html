@@ -1,1 +1,134 @@
-<p>alert-detail works!</p>
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink=".." class="back"><mat-icon>arrow_back</mat-icon> Alert queue</a>
+
+  <app-state-message *ngIf="state.status === 'loading'" type="loading" message="Loading alert..."></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message"
+                     (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data.alert as alert">
+      <header class="cs-page-header">
+        <div>
+          <p class="ref">{{ alert.reference }}</p>
+          <h1>{{ alert.title }}</h1>
+          <div class="cs-actions">
+            <span class="cs-badge" [ngClass]="'sev-' + alert.severity.toLowerCase()">{{ alert.severity | enumLabel }}</span>
+            <span class="cs-status" [attr.data-status]="alert.status">{{ alert.status | enumLabel }}</span>
+            <span *ngIf="alert.disposition" class="cs-badge neutral">{{ alert.disposition | enumLabel }}</span>
+            <a *ngIf="alert.incidentId" class="cs-badge neutral" [routerLink]="['/incidents', alert.incidentId]">
+              {{ alert.incidentReference }}</a>
+          </div>
+        </div>
+        <div class="cs-actions">
+          <button mat-flat-button color="primary" type="button" *ngIf="can(alert, 'START')" [disabled]="busy"
+                  (click)="start(alert)">Start triage</button>
+          <button mat-stroked-button type="button" *ngIf="can(alert, 'ASSIGN') && alert.assigneeName === null"
+                  [disabled]="busy" (click)="assignToMe(alert)">Assign to me</button>
+        </div>
+      </header>
+
+      <p class="cs-error" role="alert" *ngIf="actionError">{{ actionError.message }}</p>
+
+      <div class="cs-grid">
+        <div class="column">
+          <div class="cs-card">
+            <dl class="cs-facts">
+              <div><dt>Assignee</dt><dd>{{ alert.assigneeName || 'Unassigned' }}</dd></div>
+              <div><dt>Risk score</dt><dd>{{ alert.riskScore }}</dd></div>
+              <div><dt>Source</dt><dd>{{ alert.source }}<ng-container *ngIf="alert.integrationName"> · {{ alert.integrationName }}</ng-container></dd></div>
+              <div><dt>Source IP</dt><dd>{{ alert.sourceIp || '—' }}</dd></div>
+              <div><dt>Destination IP</dt><dd>{{ alert.destinationIp || '—' }}</dd></div>
+              <div><dt>Occurred</dt><dd>{{ alert.occurredAt ? (alert.occurredAt | date: 'medium') : '—' }}</dd></div>
+              <div><dt>Detected</dt><dd>{{ alert.detectedAt | date: 'medium' }}</dd></div>
+              <div *ngIf="alert.closedAt"><dt>Closed</dt><dd>{{ alert.closedAt | date: 'medium' }}</dd></div>
+            </dl>
+            <p class="description" *ngIf="alert.description">{{ alert.description }}</p>
+            <p class="description" *ngIf="alert.resolutionNote"><strong>Resolution:</strong> {{ alert.resolutionNote }}</p>
+          </div>
+
+          <div class="cs-card">
+            <div class="cs-card-header"><h3>History</h3></div>
+            <app-state-message *ngIf="!state.data.events.length" type="empty"
+                               message="No changes recorded yet."></app-state-message>
+            <ol class="cs-timeline">
+              <li *ngFor="let e of state.data.events; trackBy: trackById">
+                <div class="meta">{{ e.createdAt | date: 'medium' }} · {{ e.actorName || 'System' }}</div>
+                <div class="text">{{ describe(e) }}</div>
+                <div class="text note" *ngIf="e.note">{{ e.note }}</div>
+              </li>
+            </ol>
+          </div>
+        </div>
+
+        <aside class="column">
+          <div class="cs-card" *ngIf="can(alert, 'ASSIGN')">
+            <div class="cs-card-header"><h3>Assignment</h3></div>
+            <form class="cs-form" [formGroup]="assignForm" (ngSubmit)="assign(alert)">
+              <mat-form-field appearance="outline">
+                <mat-label>Assign to</mat-label>
+                <mat-select formControlName="assigneeId">
+                  <mat-option value="">Nobody (unassign)</mat-option>
+                  <mat-option *ngFor="let user of assignees$ | async" [value]="user.id">{{ user.displayName }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <button mat-stroked-button type="submit" [disabled]="busy">Save assignment</button>
+            </form>
+          </div>
+
+          <div class="cs-card" *ngIf="can(alert, 'ESCALATE')">
+            <div class="cs-card-header"><h3>Escalate</h3></div>
+            <form class="cs-form" [formGroup]="escalateForm" (ngSubmit)="escalate(alert)">
+              <mat-form-field appearance="outline">
+                <mat-label>Why does this need Tier 2?</mat-label>
+                <textarea matInput formControlName="note" rows="2"></textarea>
+                <mat-error>A note is required.</mat-error>
+              </mat-form-field>
+              <button mat-stroked-button type="submit" [disabled]="busy">Escalate</button>
+            </form>
+          </div>
+
+          <div class="cs-card" *ngIf="can(alert, 'CLOSE')">
+            <div class="cs-card-header"><h3>Close</h3></div>
+            <form class="cs-form" [formGroup]="closeForm" (ngSubmit)="close(alert)">
+              <mat-form-field appearance="outline">
+                <mat-label>Disposition</mat-label>
+                <mat-select formControlName="disposition">
+                  <mat-option *ngFor="let d of dispositions" [value]="d">{{ d | enumLabel }}</mat-option>
+                </mat-select>
+                <mat-error>Choose a disposition.</mat-error>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Resolution note</mat-label>
+                <textarea matInput formControlName="note" rows="2"></textarea>
+              </mat-form-field>
+              <button mat-flat-button color="primary" type="submit" [disabled]="busy">Close alert</button>
+            </form>
+          </div>
+
+          <div class="cs-card" *ngIf="can(alert, 'REOPEN')">
+            <div class="cs-card-header"><h3>Reopen</h3></div>
+            <form class="cs-form" [formGroup]="reopenForm" (ngSubmit)="reopen(alert)">
+              <mat-form-field appearance="outline">
+                <mat-label>Reason</mat-label>
+                <textarea matInput formControlName="reason" rows="2"></textarea>
+                <mat-error>A reason is required.</mat-error>
+              </mat-form-field>
+              <button mat-stroked-button type="submit" [disabled]="busy">Reopen</button>
+            </form>
+          </div>
+
+          <div class="cs-card" *ngIf="can(alert, 'COMMENT')">
+            <div class="cs-card-header"><h3>Comment</h3></div>
+            <form class="cs-form" [formGroup]="commentForm" (ngSubmit)="comment(alert)">
+              <mat-form-field appearance="outline">
+                <mat-label>Add to the history</mat-label>
+                <textarea matInput formControlName="text" rows="2"></textarea>
+              </mat-form-field>
+              <button mat-stroked-button type="submit" [disabled]="busy">Add comment</button>
+            </form>
+          </div>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>

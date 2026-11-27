@@ -6,6 +6,7 @@ import { AuthService } from '../core/auth/auth.service';
 import { ApiError } from '../core/models/api.model';
 import { FakeAuthService, makeUser } from '../testing/auth-testing';
 import { HasPermissionDirective } from './directives/has-permission.directive';
+import { EnumLabelPipe } from './pipes/enum-label.pipe';
 import { MinutesDurationPipe } from './pipes/minutes-duration.pipe';
 import { LoadState, toLoadState } from './utils/load-state';
 
@@ -83,5 +84,15 @@ describe('toLoadState', () => {
 
     expect(states[1]).toEqual({ status: 'error', error });
     expect(errored).toBeFalse();
+  });
+});
+
+describe('EnumLabelPipe', () => {
+  const pipe = new EnumLabelPipe();
+
+  it('turns API enum values into readable labels and keeps acronyms', () => {
+    expect(pipe.transform('IN_PROGRESS')).toBe('In progress');
+    expect(pipe.transform('BLOCK_IP')).toBe('Block IP');
+    expect(pipe.transform(null)).toBe('—');
   });
 });

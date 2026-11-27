@@ -49,15 +49,18 @@ class DashboardIT extends AbstractIntegrationTest {
                 INSERT INTO incidents (tenant_id, title, severity, status, assignee_id, created_at)
                 VALUES (?, 'Open incident', 'HIGH', 'INVESTIGATING', ?, now() - interval '1 hour')
                 """, tenant, analyst);
+        // Closed incidents carry closed_at and a resolution summary (required since V4).
         jdbc.update("""
-                INSERT INTO incidents (tenant_id, title, severity, status, sla_due_at, resolved_at, created_at)
+                INSERT INTO incidents (tenant_id, title, severity, status, sla_due_at, resolved_at, created_at,
+                                       closed_at, resolution_summary)
                 VALUES (?, 'Fast', 'MEDIUM', 'CLOSED', now() - interval '2 days',
-                        now() - interval '3 days', now() - interval '3 days 1 hour')
+                        now() - interval '3 days', now() - interval '3 days 1 hour', now() - interval '3 days', 'fixed')
                 """, tenant);
         jdbc.update("""
-                INSERT INTO incidents (tenant_id, title, severity, status, sla_due_at, resolved_at, created_at)
+                INSERT INTO incidents (tenant_id, title, severity, status, sla_due_at, resolved_at, created_at,
+                                       closed_at, resolution_summary)
                 VALUES (?, 'Slow', 'CRITICAL', 'CLOSED', now() - interval '4 days 2 hours',
-                        now() - interval '4 days', now() - interval '4 days 3 hours')
+                        now() - interval '4 days', now() - interval '4 days 3 hours', now() - interval '4 days', 'fixed')
                 """, tenant);
 
         jdbc.update("""
