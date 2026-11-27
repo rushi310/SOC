@@ -78,6 +78,17 @@ class AuthenticationIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void seededDemoUsersSignInWithTheConfiguredDemoPassword() throws Exception {
+            // Guards the seed: the Flyway placeholder must really be substituted before pgcrypto hashes it.
+            String stored = jdbc.queryForObject("SELECT password_hash FROM users WHERE email = 'owner@cybersoc.example'",
+                    String.class);
+            assertThat(stored).startsWith("$2a$12$");
+
+            assertThat(login("owner@cybersoc.example", DEMO_PASSWORD).getResponse().getStatus()).isEqualTo(200);
+            assertThat(login("owner@cybersoc.example", "${demo_password}").getResponse().getStatus()).isEqualTo(401);
+        }
+
+        @Test
         void wrongPasswordAndUnknownEmailGiveTheSameGenericAnswer() throws Exception {
             String email = newUser(newTenant(), "AUDITOR");
 

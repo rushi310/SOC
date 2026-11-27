@@ -1,6 +1,6 @@
 # CyberSOC Enterprise: Architecture
 
-> Status: Phase 1 (foundation). This document grows with each phase.
+> Status: Batch 3. This document grows with each phase.
 
 ## 1. System overview
 
@@ -92,9 +92,12 @@ com.cybersoc
 │   ├── web/           CorrelationIdFilter
 │   └── system/        SystemInfoController (GET /api/v1/system/info)
 ├── auth/              AuthController, AuthService, TokenService, RefreshSession(+Repository), RefreshCookies, dto/
-├── user/              User entity, UserRepository
+├── user/              User entity, UserRepository, UserDirectoryService + AssigneeController (eligible assignees)
 ├── accesscontrol/     Role, Permission entities
 ├── audit/             AuditLog, AuditService, AuditLogController
+├── alert/             Alert (state machine), AlertEvent, AlertService, AlertQueryRepository (search read model), AlertController
+├── incident/          Incident, IncidentTask, IncidentEvidence, IncidentEvent, ContainmentAction, IncidentService,
+│                      ContainmentService, IncidentJournal (timeline + audit), IncidentQueryRepository, IncidentController
 ├── dashboard/         DashboardController, DashboardService, DashboardQueryRepository (SQL read model), DTOs
 └── integration/
     └── simulator/     SimulatedTelemetryGenerator (local profile only)
@@ -160,4 +163,9 @@ returning DTO records directly.
 | ADR-15 | Dashboard as an SQL read model | Aggregations are clearer and faster in SQL than in JPA; still tenant-scoped and parameterised |
 | ADR-16 | Live feed by polling with a `since` cursor (10 s), not SSE/WebSocket | `EventSource` cannot send the Authorization header; tokens in URLs leak into logs; polling is enough at SOC dashboard cadence |
 | ADR-17 | Core alert/incident/asset/integration tables created in Phase 3 | The dashboard needs them; later phases extend them by migration instead of throwaway mock tables |
+| ADR-19 | Lists (alert queue, incidents) as SQL read models; changes through small JPA write models | One query with joined names, whitelisted ORDER BY, no N+1; entities map only the columns operations change |
+| ADR-20 | Client-supplied `version` on every state change | Two analysts acting on one alert get a 409 instead of silently overwriting each other |
+| ADR-21 | Composite tenant foreign keys on V4 tables | The database itself refuses cross-tenant links, behind the service checks |
+| ADR-22 | Separate `containment.approve` permission and four-eyes CHECK | Destructive actions need a second person; enforced in code and data |
+| ADR-23 | List filters live in the URL | Shareable, reload-safe views; the route drives requests and `switchMap` cancels stale ones |
 | ADR-18 | Dev proxy keeps the browser `Host` (`changeOrigin: false`) | With `changeOrigin: true`, Spring saw same-origin POSTs as cross-origin and rejected them (403); mirrors how Nginx forwards `Host` |

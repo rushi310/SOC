@@ -12,7 +12,7 @@ Synthetic demo data lives in `db/seed` and is applied only in the `local` and `t
 - Optimistic locking: a `version BIGINT` column on rows that users edit concurrently.
 - Human-friendly references (`ALT-000123`, `INC-000045`) come from a sequence via a generated column.
 
-## ER diagram (Batch 2)
+## ER diagram (Batch 3)
 
 ```
 tenants 1───* users *───* roles *───* permissions
@@ -21,8 +21,13 @@ tenants 1───* users *───* roles *───* permissions
    │            └──* audit_logs (actor)
    ├──* audit_logs
    ├──* integrations 1───* alerts *───0..1 users (assignee)
-   ├──* alerts
-   ├──* incidents *───0..1 users (assignee)
+   ├──* alerts *───0..1 incidents            (incident_id, composite FK on tenant_id)
+   │      └──* alert_events                  (history)
+   ├──* incidents *───0..1 users (owner)
+   │      ├──* incident_tasks
+   │      ├──* incident_evidence
+   │      ├──* incident_events                (timeline)
+   │      └──* containment_actions            (requested_by ≠ decided_by)
    └──* assets
 ```
 
@@ -33,12 +38,14 @@ tenants 1───* users *───* roles *───* permissions
 | V1 | `V1__create_tenants.sql` | `tenants` |
 | V2 | `V2__identity_and_access.sql` | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `refresh_sessions`, `audit_logs`, role/permission catalogue |
 | V3 | `V3__security_operations_core.sql` | `integrations`, `alerts`, `incidents`, `assets` (core columns; extended in Phases 4, 5, 11, 12) |
+| V4 | `V4__alert_operations_and_incident_management.sql` | Alert disposition/resolution/incident link, `alert_events`; incident classification/ownership/resolution, `incident_tasks`, `incident_evidence`, `incident_events`, `containment_actions`; composite tenant FKs; permission `containment.approve`; backfill of existing closed rows |
 
 | Seed (local/test only) | Contents |
 |---|---|
 | `R__01_demo_tenant.sql` | Demo tenant `enterprise-soc` |
 | `R__02_demo_users.sql` | One synthetic user per role + extra analysts (BCrypt hashes) |
-| `R__03_demo_security_data.sql` | 8 simulated integrations, ~1,300 assets, ~1,800 alerts over 30 days, ~60 incidents |
+| `R__03_demo_security_data.sql` | 8 simulated integrations, ~1,300 assets, ~1,800 alerts over 30 days (closed ones with dispositions), ~60 incidents (categorised) |
+| `R__04_demo_incident_workspace.sql` | Links escalated alerts to open incidents; two tasks and timeline entries per open incident |
 
 ## Tables
 
@@ -74,6 +81,7 @@ is revoked (`REUSE_DETECTED`). `absolute_expires_at` caps the whole family (30 d
 | detections.deploy | ✔ | | | | | ✔ | | |
 | users.manage | ✔ | ✔ | | | | | | |
 | audit.read | ✔ | ✔ | | | | | | ✔ |
+| containment.approve (V4) | ✔ | ✔ | | | | | | |
 
 ### Security operations core (V3)
 | Table | Key columns | Constraints / indexes |
@@ -82,6 +90,20 @@ is revoked (`REUSE_DETECTED`). `absolute_expires_at` caps the whole family (30 d
 | `alerts` | `number`, `reference` (generated `ALT-000001`), `title`, `severity`, `status`, `source`, `integration_id`, `source_ip INET`, `destination_ip INET`, `assignee_id`, `risk_score`, `occurred_at`, `detected_at`, `closed_at`, `version` | severity/status checks; `risk_score 0–100`; `closed_at` set iff `CLOSED`; indexes `(tenant_id, detected_at DESC)`, `(tenant_id, severity, detected_at DESC)`, partial `(assignee_id) WHERE status <> 'CLOSED'`, `(integration_id, detected_at)` |
 | `incidents` | `number`, `reference` (`INC-000001`), `title`, `severity`, `status`, `assignee_id`, `sla_due_at`, `resolved_at`, `version` | status in lifecycle set; `resolved_at` required for `CLOSED`; indexes `(tenant_id, created_at DESC)`, partial `(tenant_id) WHERE status <> 'CLOSED'` |
 | `assets` | `hostname`, `asset_type`, `criticality`, `ip_address INET`, `status`, `last_seen_at` | `UNIQUE (tenant_id, hostname)`; index `(tenant_id, status)` |
+
+### Alert operations and incident management (V4)
+| Table / column | Key columns | Constraints / indexes |
+|---|---|---|
+| `alerts` (new columns) | `disposition`, `resolution_note`, `incident_id` | disposition set iff `CLOSED`; FK `(tenant_id, incident_id) → incidents(tenant_id, id)`; indexes `(tenant_id, status, detected_at DESC)`, partial `(incident_id)` |
+| `alert_events` | `alert_id`, `event_type`, `actor_user_id`, `from_value`, `to_value`, `note`, `created_at` | type in (STATUS_CHANGED, ASSIGNED, UNASSIGNED, COMMENT, LINKED_TO_INCIDENT, UNLINKED_FROM_INCIDENT); append-only |
+| `incidents` (new columns) | `category`, `created_by`, `resolution_summary`, `closed_at` | category check; `closed_at` set iff `CLOSED`; summary required when `CLOSED` |
+| `incident_tasks` | `title`, `status`, `assignee_id`, `due_at`, `completed_at`, `version` | status in (OPEN, IN_PROGRESS, DONE, CANCELLED); `completed_at` set iff `DONE` |
+| `incident_evidence` | `kind`, `label`, `value`, `sha256`, `collected_by`, `collected_at` | kind check; `sha256 ~ '^[0-9a-f]{64}$'`; immutable |
+| `incident_events` | `event_type`, `actor_user_id`, `summary`, `details JSONB` | append-only timeline |
+| `containment_actions` | `action_type`, `target`, `reason`, `status`, `requested_by`, `decided_by`, `executed_by`, `simulated`, `version` | type and status checks; **`decided_by <> requested_by`** (four-eyes); decision and execution timestamps consistent with status |
+
+Every V4 child table references its parent with a composite key `(tenant_id, parent_id)`, so the database rejects a
+row whose parent belongs to another tenant.
 
 ## Dashboard metric definitions
 | Metric | Definition (tenant-scoped, UTC) |

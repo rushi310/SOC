@@ -1,6 +1,6 @@
 # CyberSOC Enterprise: Security Design
 
-> Status: Batch 2 (authentication, RBAC, audit). Hardening items still open are listed at the end.
+> Status: Batch 3 (authentication, RBAC, audit, alert/incident operations). Hardening items still open are listed at the end.
 
 ## 1. Threat model in one table
 
@@ -16,7 +16,12 @@
 | CSRF on the rest of the API | Not applicable: authenticated by the `Authorization` header, which browsers never attach automatically | |
 | Forged or tampered JWT | HS256 signature, issuer, expiry (30 s skew) and required `tid` claim validated on every request | `JwtConfig.jwtDecoder` |
 | Privilege escalation | Default-deny filter chain + `@PreAuthorize` permission checks on every protected operation; Angular guards are UX only | `SecurityConfig`, controllers |
-| Cross-tenant data access | Tenant id comes only from the verified JWT (`CurrentUser.tenantId`) and is a bound parameter in every query | `CurrentUserProvider`, `DashboardQueryRepository`, `AuditLogController` |
+| Cross-tenant data access | Tenant id comes only from the verified JWT (`CurrentUser.tenantId`) and is a bound parameter in every query | `CurrentUserProvider`, `DashboardQueryRepository`, `AuditLogController`, alert/incident repositories |
+| Cross-tenant links (e.g. an alert of tenant A in an incident of tenant B) | Service lookups are tenant-scoped (another tenant's record is 404); V4 composite FKs `(tenant_id, parent_id)` make the database refuse such rows too | V4, `AlertService`, `IncidentService` |
+| Lost updates between analysts | Clients send the `version` they read; mismatch → `409 CONCURRENT_MODIFICATION` | `Conflicts.requireVersion` |
+| Unauthorised or self-approved containment | Separate permission `containment.approve`; approver ≠ requester enforced in code and by a CHECK constraint; only approved actions execute | `ContainmentAction`, V4 |
+| Assigning work to the wrong person | Assignee must be ACTIVE, same tenant, and hold the work permission (read from the database, not a token) | `UserDirectoryService` |
+| SQL injection via sort/search | Sort fields mapped through a server-side whitelist; search values bound and LIKE wildcards escaped | `SortSpec`, query repositories |
 | SQL injection | JPA / named parameters only; no user input concatenated into SQL | repositories |
 | Information leakage in errors | RFC 7807 bodies with a generic message for 500s; stack traces and messages never returned | `GlobalExceptionHandler`, `server.error.*` |
 | Open redirect after login | `returnUrl` accepted only if it is an internal path (`/…`, not `//…`, `/\…`) | `LoginComponent.returnUrl` |
@@ -65,7 +70,11 @@ HttpOnly cookie restores the session silently, or the app starts signed out.
   These only shape the UI; the API makes the decision.
 
 ## 4. Audit log
-Append-only `audit_logs` rows for: `AUTH_LOGIN` (success/failure + reason), `AUTH_ACCOUNT_LOCKED`, `AUTH_LOGOUT`,
+Append-only `audit_logs` rows for alert operations (`ALERT_ASSIGNED`, `ALERT_REASSIGNED`, `ALERT_STATUS_CHANGED`,
+`ALERT_CLOSED`, `ALERT_REOPENED`, `ALERT_COMMENTED`, `ALERT_LINKED_TO_INCIDENT`, `ALERT_UNLINKED_FROM_INCIDENT`), incidents
+(`INCIDENT_CREATED`, `_UPDATED`, `_ASSIGNED`, `_STATUS_CHANGED`, `_ALERTS_LINKED`, `_ALERT_UNLINKED`, `_TASK_CREATED`,
+`_TASK_UPDATED`, `_EVIDENCE_ADDED`, `_NOTE_ADDED`), containment (`CONTAINMENT_REQUESTED`, `_APPROVED`, `_REJECTED`,
+`_EXECUTED`, `_CANCELLED`), each written in the same transaction as the change, and for: `AUTH_LOGIN` (success/failure + reason), `AUTH_ACCOUNT_LOCKED`, `AUTH_LOGOUT`,
 `AUTH_REFRESH_TOKEN_REUSE`, `AUTHZ_ACCESS_DENIED`. Each row carries tenant, actor, IP, user agent and the request
 `traceId`. Readable via `GET /api/v1/audit-logs` (`audit.read`), tenant-scoped.
 
@@ -85,6 +94,7 @@ is scanned for keys, tokens, password assignments and BCrypt hashes.
 |---|---|---|
 | `SimulatedTelemetryGenerator`: inserts a synthetic alert every 20 s (local profile only) | No real SIEM/EDR connectors yet | Phase 11 (Integrations) |
 | All 8 `integrations` rows (`simulated = true`, shown as **SIMULATED** in the UI) | Same | Phase 11 |
+| Containment **execution** (`containment_actions.simulated = true`; result text starts with "SIMULATED") | No EDR/firewall/IdP connector yet; the approval workflow itself is real | Phase 11 |
 | Demo users and data (`db/seed`, `@cybersoc.example`) | Synthetic demo data, never loaded in `prod` | n/a |
 
 ## 7. Open items (scheduled)

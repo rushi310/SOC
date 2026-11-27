@@ -5,11 +5,15 @@
 -- demo_password (DEMO_USER_PASSWORD in the git-ignored infrastructure/docker/.env; a random value in tests)
 -- and is hashed here with BCrypt (pgcrypto, cost 12, unique salt per user), so only hashes reach the database.
 -- Existing users are left untouched (DO NOTHING): changing DEMO_USER_PASSWORD affects new databases only.
+--
+-- The placeholder must stay inside a plain '...' literal: Flyway does not substitute placeholders inside
+-- PostgreSQL dollar quotes ($tag$...$tag$). AuthenticationIT signs in as a seeded user to guard this.
+-- (DEMO_USER_PASSWORD therefore must not contain a single quote; see .env.example.)
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 INSERT INTO users (tenant_id, email, display_name, password_hash)
-SELECT t.id, u.email, u.display_name, crypt($demo$${demo_password}$demo$, gen_salt('bf', 12))
+SELECT t.id, u.email, u.display_name, crypt('${demo_password}', gen_salt('bf', 12))
 FROM tenants t
 CROSS JOIN (VALUES
     ('owner@cybersoc.example',           'Alex Morgan'),

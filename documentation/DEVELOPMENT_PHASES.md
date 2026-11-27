@@ -6,9 +6,9 @@ updated docs, a completion report and a stop for review.
 | Batch | Phases | Scope | Status |
 |---|---|---|---|
 | 1 | 0 + 1 (+1.1) | Audit, architecture, foundation; monorepo migration, Bootstrap removal | ✅ Approved |
-| 2 | 2 + 3 | Authentication & RBAC; dashboard backend integration | ✅ Done (awaiting review) |
-| 3 | 4 + 5 | Alert Operations (server-side queue, details, assignment, status workflow, escalation); Incident Management (lifecycle, tasks, evidence, containment approval) | Next |
-| 4 | 6 + 7 | Investigation Workspace; Threat Intelligence | |
+| 2 | 2 + 3 | Authentication & RBAC; dashboard backend integration | ✅ Approved, committed |
+| 3 | 4 + 5 | Alert Operations (server-side queue, details, assignment, status workflow, escalation); Incident Management (lifecycle, tasks, evidence, containment approval) | ✅ Done (awaiting review) |
+| 4 | 6 + 7 | Investigation Workspace; Threat Intelligence | Next |
 | 5 | 8 + 9 | Threat Hunting; Detection Engineering | |
 | 6 | 10 + 11 | Automation & Playbooks; Integrations (replaces the simulated telemetry generator) | |
 | 7 | 12 + 13 | Assets & Exposure; Reports & Administration (incl. password reset, user/role admin, audit UI) | |
@@ -118,9 +118,52 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 ### Known issues / not in scope
 | Item | Plan |
 |---|---|
-| Alert queue (`/alerts`) still shows the 4 mock alerts | Batch 3 / Phase 4 switches it to the alerts API |
 | Environment selector in the topbar is display-only | Phase 13 |
 | Forgot/reset password, registration, activation | Phase 13 (needs e-mail delivery) |
 | In-memory login rate limiter (per instance) | Phase 15 |
-| Prod initial bundle 690 kB (> 500 kB budget); alert-list SCSS 2.29 kB (> 2 kB) | Phase 4 (shared table styles) / Phase 14 |
+| Prod initial bundle 690 kB (> 500 kB budget) | Phase 14 (alert-list SCSS warning fixed in Batch 3) |
 | Demo data ages: "last 24 h" KPIs rely on the simulator once seed data is older than a day | `docker compose down -v` re-seeds fresh data |
+
+---
+
+## Batch 3: Phase 4 (Alert Operations) + Phase 5 (Incident Management)
+
+Design (ER diagram, state machines, API contracts, permission matrix, Angular structure):
+[ALERTS_AND_INCIDENTS.md](ALERTS_AND_INCIDENTS.md).
+
+### Dependency between the phases
+Phase 5 links alerts into incidents and escalates them, so the alert module (and its `AlertService`) came first.
+The incident module changes alerts only through that service, never through the alert tables.
+
+### Delivered
+| Area | What |
+|---|---|
+| Schema (V4) | Alert disposition/resolution/incident link; `alert_events`; incident category/owner/resolution; `incident_tasks`, `incident_evidence`, `incident_events`, `containment_actions`; tenant-consistent composite FKs; permission `containment.approve`; existing closed rows backfilled |
+| Alert API | Server-side search (reference, title, IP), multi-value filters, whitelisted sorting, paging; detail with `allowedActions`; assign/reassign/unassign, start, escalate, close with disposition, reopen, comments; history; optimistic concurrency via `version` |
+| Incident API | Create (optionally from alerts), classify, owner, NIST lifecycle with guards, link/unlink alerts, tasks, evidence, notes, timeline |
+| Containment | Request → approve/reject (four-eyes, different person with `containment.approve`) → execute (**SIMULATED**) / cancel; pending actions block closing |
+| Audit | Every alert and incident mutation writes an audit row in the same transaction as the change |
+| Assignee directory | `GET /users/assignees?capability=ALERTS|INCIDENTS`: active users of the tenant holding the permission |
+| Angular alerts | Mock queue removed. URL-driven server-side queue (filters, sort, paging, selection → "Create incident"), alert detail with permission-aware actions and history |
+| Angular incidents | List with SLA indicator, create form (prefilled alerts), workspace with lifecycle, classification, owner and tabs: alerts, tasks, evidence, containment, timeline |
+
+### Batch 3 verification (browser)
+1. Set up local secrets and start everything as in the README. The first start applies V4 and the `R__04` seed to your database.
+2. Sign in as `tier1@cybersoc.example` → **Alert Operations**: real alerts, open statuses by default. Change filters: the URL changes; reload keeps them.
+3. Open a NEW alert → **Start triage** (assigned to you, history shows it) → choose a disposition → **Close alert** → **Reopen** is offered.
+4. Sign out; sign in as `tier2@cybersoc.example`. Tick two alerts → **Create incident (2)** → fill title, severity, category → **Open incident**.
+5. In the workspace: **Move to Investigating** → Confirm. **Tasks**: add a task. **Containment**: request *Isolate host*: it shows **Pending approval** and the SIMULATED banner; there is no Approve button for Tier 2.
+6. Sign in as `manager@cybersoc.example`, open the incident → **Containment** → **Approve** (the button is disabled on your own requests).
+7. As Tier 2 again: **Execute** → result text starts with "SIMULATED". **Timeline** lists request, approval and execution.
+8. Try closing the incident from *In review* while a task is open → "Cannot close: 1 open task(s)…".
+9. Sign in as `detection@cybersoc.example` → `/incidents` → Access denied.
+10. Resize to 390 px: filters stack; the table scrolls inside its card.
+
+### Known issues / not in scope
+| Item | Plan |
+|---|---|
+| Containment execution is SIMULATED (no EDR/firewall/IdP connector) | Phase 11 (Integrations) |
+| Evidence stores references and indicators, not binary file uploads | With object storage (Phase 15) |
+| No bulk actions on the alert queue (bulk assign/close) | Later iteration of Phase 4 if needed |
+| Alert/incident lists use `ILIKE` search (fine at demo scale); full-text/trigram indexes not added yet | Phase 14 (performance) |
+| Commit `06cc80c` (Batch 2) seeds demo users with the literal password `${demo_password}` on a **new** database: Flyway does not substitute placeholders inside PostgreSQL dollar quotes. Fixed in Batch 3 (`R__02` uses a plain literal) and guarded by `AuthenticationIT` | Fixed; existing databases were never affected |

@@ -18,6 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -44,7 +46,14 @@ public abstract class AbstractIntegrationTest {
 
     /** Generated per test run: no fixed credential lives in the repository. */
     public static final String PASSWORD = "Pw-" + UUID.randomUUID();
+    /** Password the seed gives the demo users in this run (generated, so tests can sign in as a seeded user). */
+    public static final String DEMO_PASSWORD = "Demo-" + UUID.randomUUID();
     private static final AtomicInteger IP_COUNTER = new AtomicInteger(1);
+
+    @DynamicPropertySource
+    static void seedPassword(DynamicPropertyRegistry registry) {
+        registry.add("spring.flyway.placeholders.demo_password", () -> DEMO_PASSWORD);
+    }
 
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;

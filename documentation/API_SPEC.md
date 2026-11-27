@@ -10,10 +10,12 @@ Base path `/api/v1`. JSON. Live OpenAPI docs: `http://localhost:8080/swagger-ui.
 
 | Status | `code` values |
 |---|---|
-| 400 | `VALIDATION_FAILED`, `MALFORMED_REQUEST` |
+| 400 | `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `INVALID_SORT`, `INVALID_FILTER`, `DISPOSITION_REQUIRED`, `RESOLUTION_REQUIRED` |
 | 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN` |
-| 403 | `FORBIDDEN` (missing permission), `CSRF_REJECTED` |
+| 403 | `FORBIDDEN` (missing permission), `CSRF_REJECTED`, `SELF_APPROVAL_FORBIDDEN` |
 | 404 | `RESOURCE_NOT_FOUND`, `HTTP_404` |
+| 409 | `INVALID_TRANSITION`, `CONCURRENT_MODIFICATION`, `ALERT_ALREADY_LINKED`, `INCIDENT_CLOSE_BLOCKED`, `CONTAINMENT_NOT_APPROVED` |
+| 422 | `INVALID_ASSIGNEE` |
 | 429 | `RATE_LIMITED` |
 | 500 | `INTERNAL_ERROR` |
 
@@ -81,6 +83,20 @@ HS256, signed with `JWT_SECRET` (≥ 32 bytes, environment only in prod).
 }
 ```
 `changePercent` is `null` when the previous value is 0. `mttdMinutes`, `mttrMinutes` and `slaCompliancePercent` are `null` when there is no data.
+
+## Alerts, incidents and containment (Batch 3)
+
+Full contracts, state machines and the permission matrix: [ALERTS_AND_INCIDENTS.md](ALERTS_AND_INCIDENTS.md#5-api-contracts-apiv1-bearer-jwt-tenant-from-the-token).
+
+| Resource | Endpoints |
+|---|---|
+| `/alerts` | `GET` search (q, severity, status, assignee, source, incidentId, from, to, sort, page, size) · `GET /{id}` · `GET /{id}/events` · `POST /{id}/assign|start|escalate|close|reopen|comments` |
+| `/incidents` | `GET` search · `POST` create · `GET|PATCH /{id}` · `POST /{id}/assign|transition|notes` · `GET|POST /{id}/alerts` · `DELETE /{id}/alerts/{alertId}` · `GET|POST /{id}/tasks` · `PATCH /{id}/tasks/{taskId}` · `GET|POST /{id}/evidence` · `GET /{id}/timeline` |
+| `/incidents/{id}/containment-actions` | `GET` · `POST` request · `POST /{aid}/approve|reject|execute|cancel` |
+| `/users/assignees` | `GET ?capability=ALERTS|INCIDENTS` |
+
+**Concurrency:** state-changing alert and incident requests carry the `version` the client last read. A stale version
+returns `409 CONCURRENT_MODIFICATION` instead of overwriting a colleague's change.
 
 ## System
 | Method | Path | Auth | Description |
