@@ -43,6 +43,6 @@ public class AuditService {
     public void onAccessDenied(AccessDeniedEvent event) {
         currentUserProvider.find().ifPresent(user -> record(new AuditEvent(
                 user.tenantId(), user.userId(), user.email(), AuditEvent.Actions.ACCESS_DENIED,
-                AuditLog.Outcome.FAILURE, "endpoint", event.path(), ClientInfo.unknown(), Map.of())));
+                AuditLog.Outcome.FAILURE, "endpoint", event.path(), ClientInfo.unknown(), Map.of("path", event.path()))));
     }
 }

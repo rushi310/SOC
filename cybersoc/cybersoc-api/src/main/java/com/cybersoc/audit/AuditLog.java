@@ -74,12 +74,20 @@ public class AuditLog {
         this.action = event.action();
         this.outcome = event.outcome();
         this.targetType = event.targetType();
-        this.targetId = event.targetId();
+        this.targetId = fit(event.targetId(), 100);
         this.ipAddress = event.client() == null ? null : event.client().ipAddress();
-        this.userAgent = event.client() == null ? null : event.client().userAgent();
+        this.userAgent = event.client() == null ? null : fit(event.client().userAgent(), 512);
         this.traceId = traceId;
         this.details = event.details().isEmpty() ? null : event.details();
         this.createdAt = createdAt;
+    }
+
+    /**
+     * Cuts free-text values to their column size (V2) so an audit row is never lost to a long request path or user
+     * agent; the full path of a denied request is kept in {@code details}.
+     */
+    static String fit(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max - 1) + "…";
     }
 
     public UUID getId() { return id; }
