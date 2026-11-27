@@ -1,0 +1,20 @@
+# Local developer profile (active by default).
+# This file contains NO credentials. They come from:
+#   - infrastructure/docker/.env (git-ignored, the same file Docker Compose reads): imported below;
+#   - real environment variables, which always take precedence over the .env file.
+# Startup fails fast if a required value is missing. See README.md.
+spring:
+  config:
+    # Relative to the API's working directory (cybersoc/cybersoc-api). Override with CYBERSOC_ENV_FILE.
+    import: optional:file:${CYBERSOC_ENV_FILE:../../infrastructure/docker/.env}[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:cybersoc_db}}
+    username: ${DB_USERNAME:${POSTGRES_USER}}
+    password: ${DB_PASSWORD:${POSTGRES_PASSWORD}}
+  flyway:
+    # Synthetic demo data lives in db/seed and is applied ONLY in local/dev.
+    locations: classpath:db/migration,classpath:db/seed
+
+logging:
+  level:
+    com.cybersoc: DEBUG

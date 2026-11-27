@@ -1,0 +1,11 @@
+# Production profile. Activate with SPRING_PROFILES_ACTIVE=prod.
+# DB_URL, DB_USERNAME and DB_PASSWORD have no defaults here: startup fails fast if they are missing.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+server:
+  # Running behind Nginx / a load balancer: trust X-Forwarded-* headers from the proxy.
+  forward-headers-strategy: framework

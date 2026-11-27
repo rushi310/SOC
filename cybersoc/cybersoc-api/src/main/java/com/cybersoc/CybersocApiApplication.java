@@ -1,0 +1,16 @@
+package com.cybersoc;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+/**
+ * Entry point of the CyberSOC Enterprise API (modular monolith).
+ * Component scanning starts here, so every business module lives under com.cybersoc.
+ */
+@SpringBootApplication
+public class CybersocApiApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(CybersocApiApplication.class, args);
+    }
+}
