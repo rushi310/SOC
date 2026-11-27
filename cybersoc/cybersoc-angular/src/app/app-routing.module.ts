@@ -60,6 +60,14 @@ const routes: Routes = [
           import('./features/threat-intelligence/threat-intelligence.module').then((m) => m.ThreatIntelligenceModule)
       },
       {
+        path: 'detection-engineering',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Detection Engineering', permissions: [Permission.DetectionsRead] },
+        title: 'Detection Engineering · CyberSOC',
+        loadChildren: () =>
+          import('./features/detection-engineering/detection-engineering.module').then((m) => m.DetectionEngineeringModule)
+      },
+      {
         path: 'forbidden',
         component: ForbiddenComponent,
         data: { breadcrumb: 'Access denied' },

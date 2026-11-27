@@ -109,6 +109,48 @@ public class AlertService {
         return references;
     }
 
+    // ---- alerts raised by other modules ---------------------------------------------
+
+    /**
+     * A new alert raised by the platform itself: a deployed detection rule or a threat-hunt finding.
+     *
+     * @param actorUserId the person who raised it, or null for the detection engine
+     * @param origin      audit label of the producer, e.g. "detection_rule" or "hunt"
+     */
+    public record NewAlert(UUID tenantId, String title, String description, com.cybersoc.common.domain.Severity severity,
+                           String source, String sourceIp, String destinationIp, Instant occurredAt, UUID actorUserId,
+                           String actorEmail, String origin, String originReference) {}
+
+    public record RaisedAlert(UUID id, String reference) {}
+
+    /** Creates a NEW alert and writes its audit row in the caller's transaction. */
+    @Transactional
+    public RaisedAlert raise(NewAlert alert) {
+        Instant now = clock.instant();
+        Instant occurred = alert.occurredAt() == null || alert.occurredAt().isAfter(now) ? now : alert.occurredAt();
+        RaisedAlert raised = queries.insert(alert, risk(alert.severity()), occurred, now);
+        Map<String, Object> details = new HashMap<>();
+        details.put("reference", raised.reference());
+        details.put("severity", alert.severity().name());
+        details.put("origin", alert.origin());
+        if (alert.originReference() != null) {
+            details.put("originReference", alert.originReference());
+        }
+        audit.record(new AuditEvent(alert.tenantId(), alert.actorUserId(), alert.actorEmail(), "ALERT_RAISED",
+                AuditLog.Outcome.SUCCESS, AUDIT_TARGET, raised.id().toString(),
+                alert.actorUserId() == null ? ClientInfo.unknown() : ClientInfo.current(), details));
+        return raised;
+    }
+
+    private static int risk(com.cybersoc.common.domain.Severity severity) {
+        return switch (severity) {
+            case CRITICAL -> 90;
+            case HIGH -> 70;
+            case MEDIUM -> 45;
+            case LOW -> 20;
+        };
+    }
+
     // ---- analyst actions -----------------------------------------------------------
 
     @Transactional

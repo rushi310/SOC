@@ -22,6 +22,9 @@ cybersoc:
     bcrypt-strength: 4             # fast hashing for test fixtures (seed hashes keep cost 12)
   simulator:
     enabled: false                 # deterministic data in tests
+  detection:
+    engine:
+      enabled: false               # tests call DetectionEngine.evaluateAll() directly
 
 logging:
   level:

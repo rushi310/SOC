@@ -38,6 +38,9 @@ cybersoc:
     enabled: true                  # SIMULATED telemetry: inserts a synthetic alert periodically
     tenant-slug: enterprise-soc
     interval: 20s
+  detection:
+    engine:
+      enabled: true                # evaluates ACTIVE detection rules every minute over (synthetic) telemetry
 
 logging:
   level:

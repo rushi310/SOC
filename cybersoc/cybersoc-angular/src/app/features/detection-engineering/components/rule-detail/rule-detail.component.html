@@ -1,0 +1,145 @@
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink=".." class="back"><mat-icon>arrow_back</mat-icon> Detection rules</a>
+
+  <app-state-message *ngIf="state.status === 'loading'" type="loading" message="Loading rule..."></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data as rule">
+      <header class="cs-page-header">
+        <div>
+          <p class="mono">{{ rule.reference }}</p>
+          <h1>{{ rule.name }}</h1>
+          <div class="cs-actions">
+            <span class="cs-status" [attr.data-status]="'RULE_' + rule.status">{{ rule.status | enumLabel }}</span>
+            <span class="cs-badge" [ngClass]="'sev-' + rule.latest.severity.toLowerCase()">{{ rule.latest.severity | enumLabel }}</span>
+            <span class="cs-badge neutral">Latest v{{ rule.latestVersion }}</span>
+            <span class="cs-badge neutral" *ngIf="rule.deployedVersion !== null">Live v{{ rule.deployedVersion }}</span>
+            <span class="cs-badge pending" *ngIf="rule.pendingChanges">v{{ rule.latestVersion }} not deployed</span>
+            <span *ngFor="let t of rule.techniques" class="cs-badge neutral" [title]="t.name">{{ t.id }}</span>
+          </div>
+        </div>
+        <div class="cs-actions lifecycle" *ngIf="rule.allowedActions.length">
+          <button mat-stroked-button type="button" *ngFor="let a of rule.allowedActions" [disabled]="runner.busy"
+                  [class.active]="pendingAction === a" (click)="choose(a)">{{ actionLabel(a, rule) }}</button>
+        </div>
+      </header>
+
+      <p class="gate-note" role="status" *ngIf="rule.deployBlockedReason && rule.capabilities.deploy">
+        <mat-icon>lock</mat-icon> {{ rule.deployBlockedReason }} Add test cases and run a test on the Tests tab.</p>
+
+      <div class="cs-card confirm" *ngIf="pendingAction">
+        <form class="cs-form" [formGroup]="noteForm" (ngSubmit)="confirm(rule)">
+          <h3>{{ actionLabel(pendingAction, rule) }}</h3>
+          <p class="muted" *ngIf="pendingAction === 'DEPLOY'">The engine starts evaluating version {{ rule.latestVersion }}
+            within a minute{{ rule.deployedVersion !== null ? ' and stops running version ' + rule.deployedVersion : '' }}.</p>
+          <p class="muted" *ngIf="pendingAction === 'DEPRECATE'">A deprecated rule is retired and read-only.</p>
+          <mat-form-field appearance="outline">
+            <mat-label>Note for the timeline</mat-label>
+            <input matInput formControlName="note" maxlength="500">
+          </mat-form-field>
+          <div class="cs-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Confirm</button>
+            <button mat-button type="button" (click)="pendingAction = null">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+
+      <div class="cs-grid">
+        <div class="cs-card tabs-card">
+          <mat-tab-group animationDuration="0ms">
+            <mat-tab label="Definition">
+              <div class="tab">
+                <ng-container *ngIf="!editingDefinition">
+                  <h4 class="section-title">Version {{ rule.latest.versionNo }}<span class="muted" *ngIf="rule.latest.changeNote">
+                    · {{ rule.latest.changeNote }}</span></h4>
+                  <pre class="query-view">{{ rule.latest.query }}</pre>
+                  <dl class="cs-facts">
+                    <div><dt>Group by</dt><dd>{{ rule.latest.groupBy.join(', ') || 'Not grouped' }}</dd></div>
+                    <div><dt>Threshold</dt><dd>{{ rule.latest.threshold }} event(s)</dd></div>
+                    <div><dt>Window</dt><dd>{{ rule.latest.windowMinutes }} min</dd></div>
+                    <div><dt>Saved by</dt><dd>{{ rule.latest.createdByName || '—' }}, {{ rule.latest.createdAt | date: 'dd MMM, HH:mm' }}</dd></div>
+                  </dl>
+                  <ng-container *ngIf="differs(rule.deployed, rule.latest)">
+                    <h4 class="section-title">Running now: version {{ rule.deployed?.versionNo }}</h4>
+                    <pre class="query-view muted">{{ rule.deployed?.query }}</pre>
+                    <p class="muted">Group by {{ rule.deployed?.groupBy?.join(', ') || 'nothing' }} · threshold
+                      {{ rule.deployed?.threshold }} · window {{ rule.deployed?.windowMinutes }} min</p>
+                  </ng-container>
+                  <button mat-stroked-button type="button" *ngIf="rule.capabilities.manage" (click)="startEditing(rule)">
+                    <mat-icon>edit</mat-icon> Edit as version {{ rule.latestVersion + 1 }}</button>
+                </ng-container>
+
+                <form class="cs-form" *ngIf="editingDefinition" [formGroup]="definition" (ngSubmit)="saveVersion(rule)">
+                  <h4 class="section-title">New version {{ rule.latestVersion + 1 }}</h4>
+                  <app-rule-definition-fields [form]="definition"></app-rule-definition-fields>
+                  <mat-form-field appearance="outline">
+                    <mat-label>What changed and why</mat-label>
+                    <input matInput [formControl]="changeNote" maxlength="500">
+                  </mat-form-field>
+                  <div class="cs-actions">
+                    <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Save version {{ rule.latestVersion + 1 }}</button>
+                    <button mat-button type="button" (click)="editingDefinition = false">Cancel</button>
+                  </div>
+                </form>
+              </div>
+            </mat-tab>
+            <mat-tab [label]="'Tests (' + rule.testCaseCount + ')'">
+              <ng-template matTabContent>
+                <app-rule-tests [rule]="rule" (changed)="reload()"></app-rule-tests>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Versions (' + rule.latestVersion + ')'">
+              <ng-template matTabContent>
+                <app-rule-versions [rule]="rule" (changed)="reload()"></app-rule-versions>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Alerts (' + rule.alertsLast7Days + ' in 7 d)'">
+              <ng-template matTabContent>
+                <app-rule-alerts [rule]="rule"></app-rule-alerts>
+              </ng-template>
+            </mat-tab>
+            <mat-tab label="Timeline">
+              <ng-template matTabContent>
+                <app-rule-timeline [rule]="rule"></app-rule-timeline>
+              </ng-template>
+            </mat-tab>
+          </mat-tab-group>
+        </div>
+
+        <aside class="side">
+          <div class="cs-card">
+            <dl class="cs-facts">
+              <div><dt>Owner</dt><dd>{{ rule.ownerName || '—' }}</dd></div>
+              <div><dt>Created by</dt><dd>{{ rule.createdByName || '—' }}</dd></div>
+              <div><dt>Deployed</dt><dd>{{ rule.deployedAt ? (rule.deployedAt | date: 'dd MMM, HH:mm') + ' by ' + (rule.deployedByName || '—') : 'Never' }}</dd></div>
+              <div><dt>Last evaluated</dt><dd>{{ rule.lastEvaluatedAt ? (rule.lastEvaluatedAt | date: 'dd MMM, HH:mm:ss') : '—' }}</dd></div>
+            </dl>
+            <p class="text" *ngIf="rule.description">{{ rule.description }}</p>
+            <ul class="technique-list" *ngIf="rule.techniques.length">
+              <li *ngFor="let t of rule.techniques"><span class="mono">{{ t.id }}</span> {{ t.name }}</li>
+            </ul>
+          </div>
+
+          <div class="cs-card" *ngIf="rule.capabilities.manage">
+            <div class="cs-card-header"><h3>Details and ATT&CK mapping</h3></div>
+            <form class="cs-form" [formGroup]="detailsForm" (ngSubmit)="saveDetails(rule)">
+              <mat-form-field appearance="outline">
+                <mat-label>Name</mat-label>
+                <input matInput formControlName="name" maxlength="150">
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Description</mat-label>
+                <textarea matInput formControlName="description" rows="3"></textarea>
+              </mat-form-field>
+              <app-technique-picker [control]="detailsForm.controls.techniqueIds"></app-technique-picker>
+              <button mat-stroked-button type="submit" [disabled]="runner.busy">Save details</button>
+            </form>
+          </div>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>

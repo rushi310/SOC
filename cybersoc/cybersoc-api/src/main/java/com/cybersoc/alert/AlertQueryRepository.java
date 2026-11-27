@@ -196,4 +196,27 @@ class AlertQueryRepository {
         Timestamp ts = rs.getTimestamp(column);
         return ts == null ? null : ts.toInstant();
     }
+
+    /** Inserts a platform-raised alert (detection rule or hunt finding). */
+    AlertService.RaisedAlert insert(AlertService.NewAlert alert, int risk, Instant occurredAt, Instant now) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("tenantId", alert.tenantId())
+                .addValue("title", alert.title().length() > 200 ? alert.title().substring(0, 197) + "..." : alert.title())
+                .addValue("description", alert.description())
+                .addValue("severity", alert.severity().name())
+                .addValue("source", alert.source())
+                .addValue("sourceIp", alert.sourceIp())
+                .addValue("destinationIp", alert.destinationIp())
+                .addValue("risk", risk)
+                .addValue("occurredAt", occurredAt.atOffset(java.time.ZoneOffset.UTC))
+                .addValue("now", now.atOffset(java.time.ZoneOffset.UTC));
+        return jdbc.queryForObject("""
+                INSERT INTO alerts (tenant_id, title, description, severity, status, source, source_ip, destination_ip,
+                                    risk_score, occurred_at, detected_at, created_at, updated_at)
+                VALUES (:tenantId, :title, :description, :severity, 'NEW', :source, CAST(:sourceIp AS inet),
+                        CAST(:destinationIp AS inet), :risk, :occurredAt, :now, :now, :now)
+                RETURNING id, reference
+                """, params, (rs, n) -> new AlertService.RaisedAlert(rs.getObject("id", UUID.class),
+                rs.getString("reference")));
+    }
 }
