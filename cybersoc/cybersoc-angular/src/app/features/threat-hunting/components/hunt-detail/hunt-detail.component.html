@@ -1,0 +1,180 @@
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink="/threat-hunting/hunts" class="back"><mat-icon>arrow_back</mat-icon> Hunts</a>
+
+  <app-state-message *ngIf="state.status === 'loading'" type="loading" message="Loading hunt..."></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data as hunt">
+      <header class="cs-page-header">
+        <div>
+          <p class="mono">{{ hunt.reference }}</p>
+          <h1>{{ hunt.title }}</h1>
+          <div class="cs-actions">
+            <span class="cs-status" [attr.data-status]="hunt.status">{{ hunt.status | enumLabel }}</span>
+            <span *ngIf="hunt.outcome" class="cs-badge outcome-badge" [attr.data-outcome]="hunt.outcome">{{ hunt.outcome | enumLabel }}</span>
+            <span *ngFor="let t of hunt.techniques" class="cs-badge neutral" [title]="t.name">{{ t.id }}</span>
+          </div>
+        </div>
+        <div class="cs-actions lifecycle">
+          <ng-container *ngIf="hunt.capabilities.manage">
+            <button mat-stroked-button type="button" *ngIf="hunt.status === 'ACTIVE'" [class.active]="panel === 'conclude'"
+                    [disabled]="runner.busy" (click)="open('conclude', hunt)">Conclude</button>
+            <button mat-stroked-button type="button" *ngIf="hunt.status === 'CONCLUDED'" [class.active]="panel === 'reopen'"
+                    [disabled]="runner.busy" (click)="open('reopen', hunt)">Reopen</button>
+          </ng-container>
+          <button mat-stroked-button type="button" *ngIf="hunt.capabilities.investigate && hunt.status === 'ACTIVE'"
+                  [class.active]="panel === 'investigate'" [disabled]="runner.busy" (click)="open('investigate', hunt)">
+            <mat-icon>search</mat-icon> Open investigation</button>
+          <button mat-stroked-button type="button" *ngIf="hunt.capabilities.promote" [class.active]="panel === 'promote'"
+                  [disabled]="runner.busy" (click)="open('promote', hunt)"><mat-icon>rule</mat-icon> Promote to rule</button>
+        </div>
+      </header>
+
+      <p class="run-note" role="status" *ngIf="created">
+        {{ created.kind === 'rule' ? 'Draft detection rule' : 'Investigation' }}
+        <a class="mono" [routerLink]="createdLink()">{{ created.reference }}</a> created.
+        <ng-container *ngIf="created.kind === 'rule'">Add test cases and run a test before deploying it.</ng-container>
+      </p>
+
+      <div class="cs-card confirm" *ngIf="panel">
+        <form class="cs-form" *ngIf="panel === 'conclude'" [formGroup]="concludeForm" (ngSubmit)="conclude(hunt)">
+          <h3>Conclude the hunt</h3>
+          <mat-form-field appearance="outline">
+            <mat-label>Outcome (required)</mat-label>
+            <mat-select formControlName="outcome">
+              <mat-option *ngFor="let o of outcomes" [value]="o">{{ o | enumLabel }}</mat-option>
+            </mat-select>
+            <mat-error>Choose an outcome.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Conclusion (required)</mat-label>
+            <textarea matInput formControlName="conclusion" rows="3" placeholder="What the hunt showed"></textarea>
+            <mat-error>A written conclusion is required.</mat-error>
+          </mat-form-field>
+          <div class="cs-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Conclude</button>
+            <button mat-button type="button" (click)="panel = null">Cancel</button>
+          </div>
+        </form>
+
+        <form class="cs-form" *ngIf="panel === 'reopen'" [formGroup]="reopenForm" (ngSubmit)="reopen(hunt)">
+          <h3>Reopen the hunt</h3>
+          <mat-form-field appearance="outline">
+            <mat-label>Why (for the timeline)</mat-label>
+            <input matInput formControlName="note" maxlength="500">
+          </mat-form-field>
+          <div class="cs-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Reopen</button>
+            <button mat-button type="button" (click)="panel = null">Cancel</button>
+          </div>
+        </form>
+
+        <form class="cs-form" *ngIf="panel === 'investigate'" [formGroup]="investigateForm" (ngSubmit)="openInvestigation(hunt)">
+          <h3>Open an investigation</h3>
+          <p class="muted">The hypothesis is copied and the hunt's {{ hunt.alertCount }} alert(s) are linked.</p>
+          <mat-form-field appearance="outline">
+            <mat-label>Title</mat-label>
+            <input matInput formControlName="title" maxlength="200">
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Priority</mat-label>
+            <mat-select formControlName="priority">
+              <mat-option *ngFor="let s of severities" [value]="s">{{ s | enumLabel }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <div class="cs-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Open investigation</button>
+            <button mat-button type="button" (click)="panel = null">Cancel</button>
+          </div>
+        </form>
+
+        <form class="cs-form" *ngIf="panel === 'promote'" [formGroup]="promoteForm" (ngSubmit)="promote(hunt)">
+          <h3>Promote to a detection rule</h3>
+          <p class="muted">Creates a DRAFT rule from the query (a <code>| count by</code> becomes the rule's grouping) and
+            copies the ATT&CK mapping. It still needs test cases, a passing test and a deployment.</p>
+          <mat-form-field appearance="outline">
+            <mat-label>Rule name</mat-label>
+            <input matInput formControlName="name" maxlength="150">
+          </mat-form-field>
+          <div class="definition-grid">
+            <mat-form-field appearance="outline">
+              <mat-label>Alert severity</mat-label>
+              <mat-select formControlName="severity">
+                <mat-option *ngFor="let s of severities" [value]="s">{{ s | enumLabel }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Threshold (events)</mat-label>
+              <input matInput type="number" formControlName="threshold" min="1" max="10000">
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Window (minutes)</mat-label>
+              <input matInput type="number" formControlName="windowMinutes" min="1" max="1440">
+            </mat-form-field>
+          </div>
+          <div class="cs-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="runner.busy">Create draft rule</button>
+            <button mat-button type="button" (click)="panel = null">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+
+      <div class="cs-grid">
+        <div class="cs-card tabs-card">
+          <mat-tab-group animationDuration="0ms">
+            <mat-tab [label]="'Results (' + hunt.runCount + ' run' + (hunt.runCount === 1 ? '' : 's') + ')'">
+              <ng-template matTabContent>
+                <app-hunt-results [hunt]="hunt" (changed)="reload()"></app-hunt-results>
+              </ng-template>
+            </mat-tab>
+            <mat-tab [label]="'Findings (' + (hunt.alertCount + hunt.investigationCount + hunt.ruleCount) + ')'">
+              <ng-template matTabContent>
+                <app-hunt-findings [hunt]="hunt" (changed)="reload()"></app-hunt-findings>
+              </ng-template>
+            </mat-tab>
+            <mat-tab label="Timeline">
+              <ng-template matTabContent>
+                <app-hunt-timeline [hunt]="hunt"></app-hunt-timeline>
+              </ng-template>
+            </mat-tab>
+          </mat-tab-group>
+        </div>
+
+        <aside class="side">
+          <div class="cs-card">
+            <dl class="cs-facts">
+              <div><dt>Owner</dt><dd>{{ hunt.ownerName || '—' }}</dd></div>
+              <div><dt>Created</dt><dd>{{ hunt.createdAt | date: 'dd MMM, HH:mm' }} by {{ hunt.createdByName || '—' }}</dd></div>
+              <div><dt>Last run</dt><dd>{{ hunt.lastRunAt ? (hunt.lastRunAt | date: 'dd MMM, HH:mm') : 'Never' }}</dd></div>
+              <div *ngIf="hunt.concludedAt"><dt>Concluded</dt><dd>{{ hunt.concludedAt | date: 'dd MMM, HH:mm' }}</dd></div>
+            </dl>
+            <p class="text" *ngIf="hunt.hypothesis"><strong>Hypothesis:</strong> {{ hunt.hypothesis }}</p>
+            <p class="text"><strong>Query:</strong></p>
+            <pre class="query-view">{{ hunt.query }}</pre>
+            <p class="text" *ngIf="hunt.conclusion"><strong>Conclusion:</strong> {{ hunt.conclusion }}</p>
+          </div>
+
+          <div class="cs-card" *ngIf="hunt.capabilities.manage && hunt.status === 'ACTIVE'">
+            <div class="cs-card-header"><h3>Edit hunt</h3></div>
+            <form class="cs-form" [formGroup]="editForm" (ngSubmit)="saveDetails(hunt)">
+              <mat-form-field appearance="outline">
+                <mat-label>Title</mat-label>
+                <input matInput formControlName="title" maxlength="200">
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Hypothesis</mat-label>
+                <textarea matInput formControlName="hypothesis" rows="3"></textarea>
+              </mat-form-field>
+              <app-query-editor [control]="editForm.controls.query"></app-query-editor>
+              <app-technique-picker [control]="editForm.controls.techniqueIds"></app-technique-picker>
+              <button mat-stroked-button type="submit" [disabled]="runner.busy">Save changes</button>
+            </form>
+          </div>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>

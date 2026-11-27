@@ -60,6 +60,13 @@ const routes: Routes = [
           import('./features/threat-intelligence/threat-intelligence.module').then((m) => m.ThreatIntelligenceModule)
       },
       {
+        path: 'threat-hunting',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Threat Hunting', permissions: [Permission.HuntsRead] },
+        title: 'Threat Hunting · CyberSOC',
+        loadChildren: () => import('./features/threat-hunting/threat-hunting.module').then((m) => m.ThreatHuntingModule)
+      },
+      {
         path: 'detection-engineering',
         canActivate: [PermissionGuard],
         data: { breadcrumb: 'Detection Engineering', permissions: [Permission.DetectionsRead] },

@@ -26,6 +26,7 @@ export class SidebarComponent {
     { label: 'Incident Response', icon: 'crisis_alert', route: '/incidents', permission: Permission.IncidentsRead },
     { label: 'Investigations', icon: 'search', route: '/investigations', permission: Permission.InvestigationsRead },
     { label: 'Threat Intelligence', icon: 'travel_explore', route: '/threat-intelligence', permission: Permission.IntelRead },
+    { label: 'Threat Hunting', icon: 'radar', route: '/threat-hunting', permission: Permission.HuntsRead },
     { label: 'Detection Engineering', icon: 'rule', route: '/detection-engineering', permission: Permission.DetectionsRead }
   ];
 }

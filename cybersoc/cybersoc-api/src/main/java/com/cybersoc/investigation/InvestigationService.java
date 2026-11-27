@@ -175,6 +175,20 @@ public class InvestigationService {
         return queries.timeline(tenantId, investigationId);
     }
 
+    /**
+     * References (INV-000123) of those given investigations that exist in the tenant. Lets other modules (threat
+     * hunting) validate links without reading the investigation tables; missing ids are simply absent.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> references(UUID tenantId, java.util.Collection<UUID> investigationIds) {
+        Map<UUID, String> references = new java.util.HashMap<>();
+        if (!investigationIds.isEmpty()) {
+            investigations.findByTenantIdAndIdIn(tenantId, investigationIds)
+                    .forEach(i -> references.put(i.getId(), i.getReference()));
+        }
+        return references;
+    }
+
     // ---- lifecycle -----------------------------------------------------------------
 
     @Transactional
