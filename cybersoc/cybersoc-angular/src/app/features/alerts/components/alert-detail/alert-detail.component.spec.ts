@@ -23,15 +23,17 @@ describe('AlertDetailComponent', () => {
   let api: jasmine.SpyObj<AlertsApiService>;
   let current: AlertDetail;
 
-  async function setup(alert: AlertDetail): Promise<void> {
+  async function setup(alert: AlertDetail, permissions = ['alerts.read', 'alerts.assign', 'alerts.close']): Promise<void> {
     current = alert;
     api = jasmine.createSpyObj<AlertsApiService>('AlertsApiService',
-      ['get', 'events', 'start', 'close', 'assign', 'escalate', 'reopen', 'comment']);
+      ['get', 'events', 'start', 'close', 'assign', 'escalate', 'reopen', 'comment', 'indicators']);
     api.get.and.callFake(() => of(current));
     api.events.and.returnValue(of([{ id: 'e-1', type: 'STATUS_CHANGED', actorId: 'u', actorName: 'Jordan', fromValue: 'NEW',
       toValue: 'IN_PROGRESS', note: null, createdAt: '2026-11-27T10:00:00Z' }]));
     const auth = new FakeAuthService();
-    auth.signIn(makeUser(['alerts.read', 'alerts.assign', 'alerts.close']));
+    api.indicators.and.returnValue(of([{ id: 'ioc-1', type: 'IP_ADDRESS', value: '203.0.113.45', reputation: 88,
+      verdict: 'MALICIOUS', status: 'ACTIVE', tlp: 'AMBER', match: 'SOURCE_IP' }]));
+    auth.signIn(makeUser(permissions));
     await TestBed.configureTestingModule({
       declarations: [AlertDetailComponent],
       imports: [SharedModule, ReactiveFormsModule, RouterTestingModule, NoopAnimationsModule, MatFormFieldModule,
@@ -103,5 +105,21 @@ describe('AlertDetailComponent', () => {
 
     expect(text()).toContain('changed by someone else');
     expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows matching threat intelligence only to users who can read intel', async () => {
+    await setup(makeAlert(), ['alerts.read', 'intel.read']);
+
+    expect(api.indicators).toHaveBeenCalled();
+    expect(text()).toContain('Threat intelligence');
+    expect(text()).toContain('203.0.113.45');
+    expect(text()).toContain('Matches source IP');
+  });
+
+  it('does not ask for threat intelligence without intel.read', async () => {
+    await setup(makeAlert(), ['alerts.read']);
+
+    expect(api.indicators).not.toHaveBeenCalled();
+    expect(text()).not.toContain('Threat intelligence');
   });
 });

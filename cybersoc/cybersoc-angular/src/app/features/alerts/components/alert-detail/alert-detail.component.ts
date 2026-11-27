@@ -19,7 +19,8 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import { ApiError } from '../../../../core/models/api.model';
 import { Assignee, AssigneeDirectoryService } from '../../../../core/services/assignee-directory.service';
 import { LoadState, toLoadState } from '../../../../shared/utils/load-state';
-import { AlertAction, AlertDetail, AlertDisposition, AlertEvent, DISPOSITIONS } from '../../models/alert.models';
+import { Permission } from '../../../../core/auth/auth.models';
+import { AlertAction, AlertDetail, AlertDisposition, AlertEvent, AlertIndicator, DISPOSITIONS } from '../../models/alert.models';
 import { AlertsApiService } from '../../services/alerts-api.service';
 
 interface DetailData {
@@ -60,6 +61,14 @@ export class AlertDetailComponent implements OnDestroy {
     this.route.paramMap.pipe(map((p) => p.get('id') ?? '')),
     this.refresh$
   ]).pipe(switchMap(([id]) => toLoadState(forkJoin({ alert: this.api.get(id), events: this.api.events(id) }))));
+
+  /** Threat intelligence for this alert; only requested for users who can read intel (null = not shown). */
+  readonly intel$: Observable<AlertIndicator[] | null> = this.route.paramMap.pipe(
+    map((p) => p.get('id') ?? ''),
+    switchMap((id) => (this.auth.hasPermission(Permission.IntelRead)
+      ? this.api.indicators(id).pipe(catchError(() => of([])))
+      : of(null)))
+  );
 
   /** Requested only when the template shows the assignment control (caller holds alerts.assign). */
   readonly assignees$: Observable<Assignee[]> = this.directory.assignees('ALERTS').pipe(catchError(() => of([])));

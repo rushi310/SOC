@@ -1,0 +1,103 @@
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink=".." class="back"><mat-icon>arrow_back</mat-icon> Reports</a>
+  <app-state-message *ngIf="state.status === 'loading'" type="loading"></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data as v">
+      <header class="cs-page-header">
+        <div>
+          <p class="mono" *ngIf="v.report">{{ v.report.reference }}</p>
+          <h1>{{ v.report?.title || 'New report' }}</h1>
+          <div class="cs-actions" *ngIf="v.report as r">
+            <span class="tlp" [attr.data-tlp]="r.tlp">TLP:{{ r.tlp }}</span>
+            <span class="cs-badge" [ngClass]="r.status === 'DRAFT' ? 'neutral' : 'verdict-benign'">{{ r.status | enumLabel }}</span>
+            <small *ngIf="r.publishedAt">Published {{ r.publishedAt | date: 'medium' }} by {{ r.authorName }}</small>
+          </div>
+        </div>
+        <div class="cs-actions" *ngIf="v.report && editable(v.report)">
+          <button mat-flat-button color="primary" type="button" [disabled]="runner.busy" (click)="publish(v.report)">
+            <mat-icon>publish</mat-icon> Publish</button>
+        </div>
+      </header>
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+
+      <div class="cs-grid">
+        <div class="cs-card">
+          <!-- Editor (new report, or a draft for writers) -->
+          <form class="cs-form" *ngIf="editable(v.report); else reader" [formGroup]="form" (ngSubmit)="save(v.report)">
+            <mat-form-field appearance="outline"><mat-label>Title</mat-label>
+              <input matInput formControlName="title" maxlength="200" required>
+              <mat-error>A title is required.</mat-error></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Summary (required to publish)</mat-label>
+              <textarea matInput formControlName="summary" rows="3" maxlength="2000"></textarea></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Body (required to publish)</mat-label>
+              <textarea matInput formControlName="body" rows="12"></textarea></mat-form-field>
+            <div class="cs-actions">
+              <button mat-stroked-button type="submit" [disabled]="runner.busy">{{ v.report ? 'Save draft' : 'Create draft' }}</button>
+            </div>
+          </form>
+          <ng-template #reader>
+            <p class="text lead">{{ v.report?.summary }}</p>
+            <div class="text report-body">{{ v.report?.body }}</div>
+          </ng-template>
+
+          <ng-container *ngIf="v.report">
+            <h4 class="section-title">Indicators ({{ v.indicators.length }})</h4>
+            <form class="tab inline" *ngIf="editable(v.report)" [formGroup]="indicatorForm" (ngSubmit)="addIndicator(v.report)">
+              <mat-form-field appearance="outline"><mat-label>Type</mat-label>
+                <mat-select formControlName="type">
+                  <mat-option *ngFor="let t of types" [value]="t">{{ t | enumLabel }}</mat-option>
+                </mat-select></mat-form-field>
+              <mat-form-field appearance="outline" class="grow"><mat-label>Existing indicator value</mat-label>
+                <input matInput formControlName="value" maxlength="2048"></mat-form-field>
+              <button mat-stroked-button type="submit" [disabled]="runner.busy">Add</button>
+            </form>
+            <p class="cs-error" role="alert" *ngIf="notFound">No indicator for {{ notFound }}. Create it first under Indicators.</p>
+            <ul class="tab rows">
+              <li *ngIf="!v.indicators.length" class="muted">No indicators in this report.</li>
+              <li *ngFor="let i of v.indicators; trackBy: trackById">
+                <span class="cs-badge" [ngClass]="'verdict-' + i.verdict.toLowerCase()">{{ i.verdict | enumLabel }}</span>
+                <a class="mono grow" [routerLink]="['../../indicators', i.id]">{{ i.value }}</a>
+                <small>{{ i.type | enumLabel }}</small>
+                <button mat-icon-button type="button" *ngIf="editable(v.report)" [disabled]="runner.busy"
+                        (click)="removeIndicator(v.report, i)" [attr.aria-label]="'Remove ' + i.value"><mat-icon>link_off</mat-icon></button>
+              </li>
+            </ul>
+          </ng-container>
+        </div>
+
+        <aside class="side">
+          <div class="cs-card" *ngIf="editable(v.report); else facts">
+            <div class="cs-card-header"><h3>Classification</h3></div>
+            <form class="cs-form" [formGroup]="form">
+              <mat-form-field appearance="outline"><mat-label>TLP</mat-label>
+                <mat-select formControlName="tlp">
+                  <mat-option *ngFor="let t of tlps" [value]="t">TLP:{{ t }}</mat-option>
+                </mat-select></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Threat actor</mat-label>
+                <mat-select formControlName="actorId">
+                  <mat-option value="">None</mat-option>
+                  <mat-option *ngFor="let a of actors$ | async" [value]="a.id">{{ a.name }}</mat-option>
+                </mat-select></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Campaign</mat-label>
+                <mat-select formControlName="campaignId">
+                  <mat-option value="">None</mat-option>
+                  <mat-option *ngFor="let c of campaigns$ | async" [value]="c.id">{{ c.name }}</mat-option>
+                </mat-select></mat-form-field>
+            </form>
+          </div>
+          <ng-template #facts>
+            <div class="cs-card">
+              <dl class="cs-facts">
+                <div><dt>Actor</dt><dd>{{ v.report?.actorName || '—' }}</dd></div>
+                <div><dt>Campaign</dt><dd>{{ v.report?.campaignName || '—' }}</dd></div>
+                <div><dt>Author</dt><dd>{{ v.report?.authorName || '—' }}</dd></div>
+              </dl>
+            </div>
+          </ng-template>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>

@@ -10,6 +10,7 @@ import com.cybersoc.investigation.InvestigationDtos.InvestigationQuery;
 import com.cybersoc.investigation.InvestigationDtos.InvestigationSummary;
 import com.cybersoc.investigation.InvestigationDtos.LinkedAlert;
 import com.cybersoc.investigation.InvestigationDtos.LinkedIncident;
+import com.cybersoc.investigation.InvestigationDtos.LinkedIndicator;
 import com.cybersoc.investigation.InvestigationDtos.NoteResponse;
 import com.cybersoc.investigation.InvestigationDtos.ObservableResponse;
 import com.cybersoc.investigation.InvestigationDtos.RelationshipResponse;
@@ -18,6 +19,7 @@ import com.cybersoc.investigation.InvestigationEnums.EventType;
 import com.cybersoc.investigation.InvestigationEnums.EvidenceKind;
 import com.cybersoc.investigation.InvestigationEnums.Relation;
 import com.cybersoc.investigation.InvestigationEnums.Verdict;
+import com.cybersoc.intel.IndicatorScoring;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
@@ -46,7 +48,10 @@ class InvestigationQueryRepository {
     /** Raw detail row; the service adds allowed transitions and capabilities. */
     record InvestigationRow(InvestigationSummary summary, String hypothesis, String conclusion, UUID createdById,
                             String createdByName, Instant concludedAt, long version, int relationshipCount,
-                            int evidenceCount, int noteCount) {}
+                            int evidenceCount, int noteCount, int indicatorCount) {}
+
+    /** Threat-intel verdict of indicator row {@code n}, the same rule the intel module uses. */
+    private static final String VERDICT = IndicatorScoring.verdictSql("n.reputation", "n.score_source");
 
     static final Map<String, String> SORTS;
 
@@ -97,7 +102,8 @@ class InvestigationQueryRepository {
                        c.display_name AS created_by_name,
                        (SELECT count(*) FROM investigation_relationships r WHERE r.investigation_id = d.id) AS relationships,
                        (SELECT count(*) FROM investigation_evidence e WHERE e.investigation_id = d.id) AS evidence,
-                       (SELECT count(*) FROM investigation_notes n WHERE n.investigation_id = d.id) AS notes
+                       (SELECT count(*) FROM investigation_notes n WHERE n.investigation_id = d.id) AS notes,
+                       (SELECT count(*) FROM investigation_indicators x WHERE x.investigation_id = d.id) AS indicators
                   FROM (""" + SELECT + """
                          WHERE v.tenant_id = :tenantId AND v.id = :id) s
                   JOIN investigations d ON d.id = s.id
@@ -107,7 +113,7 @@ class InvestigationQueryRepository {
                 (rs, n) -> new InvestigationRow(summary(rs), rs.getString("hypothesis"), rs.getString("conclusion"),
                         rs.getObject("created_by", UUID.class), rs.getString("created_by_name"),
                         instant(rs, "concluded_at"), rs.getLong("version"), rs.getInt("relationships"),
-                        rs.getInt("evidence"), rs.getInt("notes"))).stream().findFirst();
+                        rs.getInt("evidence"), rs.getInt("notes"), rs.getInt("indicators"))).stream().findFirst();
     }
 
     List<LinkedAlert> alerts(UUID tenantId, UUID investigationId) {
@@ -138,19 +144,42 @@ class InvestigationQueryRepository {
                         rs.getString("linked_by_name"), instant(rs, "linked_at")));
     }
 
+    /** Each observable with the threat-intel indicator of the same type and value, when one exists. */
     List<ObservableResponse> observables(UUID tenantId, UUID investigationId) {
         return jdbc.query("""
-                SELECT b.*, u.display_name AS added_by_name,
+                SELECT b.*, u.display_name AS added_by_name, n.id AS indicator_id, n.reputation AS indicator_reputation,
+                """ + VERDICT + """
+                       AS indicator_verdict,
                        (SELECT count(*) FROM investigation_relationships r
                          WHERE r.source_id = b.id OR r.target_id = b.id) AS relationship_count
                   FROM investigation_observables b
                   LEFT JOIN users u ON u.id = b.added_by
+                  LEFT JOIN indicators n ON n.tenant_id = b.tenant_id AND n.type = b.type AND n.value = b.value
                  WHERE b.tenant_id = :tenantId AND b.investigation_id = :id
                  ORDER BY b.type, b.value
                 """, ids(tenantId, investigationId),
                 (rs, n) -> new ObservableResponse(rs.getObject("id", UUID.class),
                         ObservableType.valueOf(rs.getString("type")), rs.getString("value"), rs.getString("note"),
-                        rs.getString("added_by_name"), instant(rs, "added_at"), rs.getInt("relationship_count")));
+                        rs.getString("added_by_name"), instant(rs, "added_at"), rs.getInt("relationship_count"),
+                        rs.getObject("indicator_id", UUID.class), (Integer) rs.getObject("indicator_reputation"),
+                        rs.getObject("indicator_id") == null ? null : rs.getString("indicator_verdict")));
+    }
+
+    List<LinkedIndicator> indicators(UUID tenantId, UUID investigationId) {
+        return jdbc.query("""
+                SELECT n.id, n.type, n.value, n.reputation, n.status, n.tlp,
+                """ + VERDICT + """
+                       AS verdict,
+                       u.display_name AS linked_by_name, l.linked_at
+                  FROM investigation_indicators l
+                  JOIN indicators n ON n.id = l.indicator_id AND n.tenant_id = l.tenant_id
+                  LEFT JOIN users u ON u.id = l.linked_by
+                 WHERE l.tenant_id = :tenantId AND l.investigation_id = :id
+                 ORDER BY n.reputation DESC, n.value
+                """, ids(tenantId, investigationId),
+                (rs, n) -> new LinkedIndicator(rs.getObject("id", UUID.class), ObservableType.valueOf(rs.getString("type")),
+                        rs.getString("value"), rs.getInt("reputation"), rs.getString("verdict"), rs.getString("status"),
+                        rs.getString("tlp"), rs.getString("linked_by_name"), instant(rs, "linked_at")));
     }
 
     List<RelationshipResponse> relationships(UUID tenantId, UUID investigationId) {

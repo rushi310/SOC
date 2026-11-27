@@ -255,6 +255,35 @@ button:not(:disabled) {
 .cs-badge.verdict-suspicious   { background: #45301e; color: #fb923c; }
 .cs-badge.verdict-benign       { background: #153c32; color: #4ade80; }
 .cs-badge.verdict-inconclusive { background: var(--cs-surface-elevated); color: #a7b4c8; }
+.cs-badge.verdict-unknown      { background: var(--cs-surface-elevated); color: #a7b4c8; }
+a.cs-badge { text-decoration: none; }
+
+/* Threat intelligence */
+.cs-subnav {
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 16px 24px 0;
+  a { padding: 8px 14px; border-radius: 6px; font-size: 13px; color: var(--cs-text-muted); text-decoration: none; }
+  a:hover { color: var(--cs-text-strong); background: var(--cs-surface-elevated); }
+  a.active { color: var(--cs-accent); background: var(--cs-surface-elevated); font-weight: 600; }
+}
+.tlp {
+  font: 600 11px ui-monospace, Consolas, monospace; letter-spacing: 0.3px; padding: 2px 6px; border-radius: 4px;
+  background: #000; white-space: nowrap;
+  &[data-tlp='CLEAR'] { color: #fff; border: 1px solid #555; }
+  &[data-tlp='GREEN'] { color: #33ff00; }
+  &[data-tlp='AMBER'] { color: #ffc000; }
+  &[data-tlp='RED']   { color: #ff2b2b; }
+}
+.ioc-title { font-size: 20px; overflow-wrap: anywhere; }
+.ioc-value small { display: block; font-size: 11px; color: var(--cs-text-muted); }
+.score { display: flex; gap: 24px; div { display: flex; flex-direction: column; } .big { font-size: 28px; font-weight: 600; color: var(--cs-text-strong); } small { font-size: 11px; color: var(--cs-text-muted); } }
+.meter { height: 6px; border-radius: 3px; margin: 10px 0 4px; background: linear-gradient(90deg, #4ade80, #fbbf24 40%, #fb923c 70%, #fb7185); opacity: 0.35; position: relative;
+  span { position: absolute; inset: 0 auto 0 0; border-right: 3px solid var(--cs-text-strong); background: transparent; } }
+.run-note { font-size: 12px; color: var(--cs-text-muted); margin: 0 0 12px; }
+.add-card { margin-bottom: 16px; }
+.card-rows { padding-top: 0; }
+.lead { font-size: 14px; font-weight: 500; }
+.report-body { white-space: pre-wrap; line-height: 1.6; }
+.cs-status[data-status='REVOKED']::before, .cs-status[data-status='EXPIRED']::before, .cs-status[data-status='DORMANT']::before { color: #a7b4c8; }
 
 .cs-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 960px) { .cs-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -85,3 +85,15 @@ export const DEFAULT_ALERT_QUERY: AlertQuery = {
   page: 0,
   size: 25
 };
+
+/** Threat intelligence relevant to an alert (GET /intel/alerts/{id}/indicators). */
+export interface AlertIndicator {
+  id: string;
+  type: string;
+  value: string;
+  reputation: number;
+  verdict: string;
+  status: string;
+  tlp: string;
+  match: 'LINKED' | 'SOURCE_IP' | 'DESTINATION_IP';
+}

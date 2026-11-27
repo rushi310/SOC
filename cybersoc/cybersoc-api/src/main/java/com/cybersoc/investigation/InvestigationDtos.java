@@ -29,13 +29,14 @@ public final class InvestigationDtos {
             Instant createdAt, Instant updatedAt) {}
 
     /** What the caller may do right now. Drives the UI; every endpoint enforces it again. */
-    public record Capabilities(boolean manage) {}
+    /** {@code promote}: may turn observables into threat-intel indicators (also needs intel.manage). */
+    public record Capabilities(boolean manage, boolean promote) {}
 
     public record InvestigationDetail(
             UUID id, String reference, String title, String hypothesis, InvestigationStatus status, Severity priority,
             Verdict verdict, String conclusion, UUID ownerId, String ownerName, UUID createdById, String createdByName,
             Instant concludedAt, Instant createdAt, Instant updatedAt, long version, int alertCount, int incidentCount,
-            int observableCount, int relationshipCount, int evidenceCount, int noteCount,
+            int observableCount, int relationshipCount, int evidenceCount, int noteCount, int indicatorCount,
             List<InvestigationStatus> allowedTransitions, Capabilities capabilities) {}
 
     public record LinkedAlert(
@@ -46,9 +47,17 @@ public final class InvestigationDtos {
             UUID id, String reference, String title, Severity severity, String status, String linkedByName,
             Instant linkedAt) {}
 
+    /** {@code indicator*} describe the matching threat-intel indicator (same type and value), if there is one. */
     public record ObservableResponse(
             UUID id, ObservableType type, String value, String note, String addedByName, Instant addedAt,
-            int relationshipCount) {}
+            int relationshipCount, UUID indicatorId, Integer indicatorReputation, String indicatorVerdict) {}
+
+    public record LinkedIndicator(
+            UUID id, ObservableType type, String value, int reputation, String verdict, String status, String tlp,
+            String linkedByName, Instant linkedAt) {}
+
+    /** Result of promoting an observable: the indicator, whether it was new, and that it is now linked. */
+    public record PromotionResponse(UUID indicatorId, String value, boolean created) {}
 
     public record RelationshipResponse(
             UUID id, UUID sourceId, ObservableType sourceType, String sourceValue, Relation relation, UUID targetId,

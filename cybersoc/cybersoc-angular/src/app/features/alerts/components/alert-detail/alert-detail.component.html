@@ -58,6 +58,21 @@
               </li>
             </ol>
           </div>
+
+          <ng-container *ngIf="intel$ | async as intel">
+            <div class="cs-card intel-card">
+              <div class="cs-card-header"><h3>Threat intelligence</h3></div>
+              <p class="muted" *ngIf="!intel.length">No known indicators are linked to this alert or match its IPs.</p>
+              <ul class="tab rows">
+                <li *ngFor="let i of intel; trackBy: trackById">
+                  <span class="cs-badge" [ngClass]="'verdict-' + i.verdict.toLowerCase()">{{ i.verdict | enumLabel }}</span>
+                  <a class="mono grow" [routerLink]="['/threat-intelligence/indicators', i.id]">{{ i.value }}</a>
+                  <small>{{ i.match === 'LINKED' ? 'Linked' : 'Matches ' + (i.match === 'SOURCE_IP' ? 'source IP' : 'destination IP') }}
+                    · reputation {{ i.reputation }} · TLP:{{ i.tlp }}</small>
+                </li>
+              </ul>
+            </div>
+          </ng-container>
         </div>
 
         <aside class="column">

@@ -3,6 +3,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
@@ -23,12 +24,13 @@ describe('InvestigationLinksComponent', () => {
   let api: jasmine.SpyObj<InvestigationsApiService>;
 
   beforeEach(async () => {
-    api = jasmine.createSpyObj<InvestigationsApiService>('InvestigationsApiService', ['linked', 'link', 'unlink', 'findByReference']);
+    api = jasmine.createSpyObj<InvestigationsApiService>('InvestigationsApiService', ['linked', 'link', 'unlink', 'findByReference', 'indicators', 'findIndicator', 'linkIndicators']);
+    api.indicators.and.returnValue(of([]));
     api.linked.and.callFake((_: string, kind: LinkKind) => of(kind === 'alerts' ? [alert] : []));
     await TestBed.configureTestingModule({
       declarations: [InvestigationLinksComponent],
       imports: [SharedModule, ReactiveFormsModule, RouterTestingModule, NoopAnimationsModule, MatFormFieldModule,
-        MatInputModule, MatIconModule],
+        MatInputModule, MatIconModule, MatSelectModule],
       providers: [{ provide: InvestigationsApiService, useValue: api }]
     }).compileComponents();
     fixture = TestBed.createComponent(InvestigationLinksComponent);
@@ -64,6 +66,21 @@ describe('InvestigationLinksComponent', () => {
 
     expect(api.link).not.toHaveBeenCalled();
     expect(el().textContent).toContain('Nothing with reference ALT-999999 was found.');
+  });
+
+  it('links an existing indicator by its value and explains when there is none', () => {
+    api.findIndicator.and.returnValues(of({ id: 'ioc-1' }), of(null));
+    api.linkIndicators.and.returnValue(of([]));
+
+    fixture.componentInstance.indicatorForm.setValue({ type: 'DOMAIN', value: ' cdn-update[.]example ' });
+    fixture.componentInstance.linkIndicator();
+    expect(api.findIndicator).toHaveBeenCalledWith('DOMAIN', ' cdn-update[.]example ');
+    expect(api.linkIndicators).toHaveBeenCalledWith('v-1', ['ioc-1']);
+
+    fixture.componentInstance.indicatorForm.setValue({ type: 'IP_ADDRESS', value: '192.0.2.1' });
+    fixture.componentInstance.linkIndicator();
+    fixture.detectChanges();
+    expect(el().textContent).toContain('No indicator for 192.0.2.1.');
   });
 
   it('rejects text that is not a reference', () => {

@@ -59,7 +59,7 @@
       <div class="cs-grid">
         <div class="cs-card tabs-card">
           <mat-tab-group animationDuration="0ms">
-            <mat-tab [label]="'Links (' + (inv.alertCount + inv.incidentCount) + ')'">
+            <mat-tab [label]="'Links (' + (inv.alertCount + inv.incidentCount + inv.indicatorCount) + ')'">
               <ng-template matTabContent>
                 <app-investigation-links [investigation]="inv" (changed)="reload()"></app-investigation-links>
               </ng-template>

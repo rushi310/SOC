@@ -1,0 +1,198 @@
+<section class="cs-page" *ngIf="state$ | async as state">
+  <a mat-button routerLink=".." class="back"><mat-icon>arrow_back</mat-icon> Indicators</a>
+
+  <app-state-message *ngIf="state.status === 'loading'" type="loading" message="Loading indicator..."></app-state-message>
+  <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="reload()"></app-state-message>
+
+  <ng-container *ngIf="state.status === 'ready'">
+    <ng-container *ngIf="state.data as ioc">
+      <header class="cs-page-header">
+        <div>
+          <p>{{ ioc.type | enumLabel }}<span *ngIf="ioc.hashAlgorithm"> · {{ ioc.hashAlgorithm }}</span> · source: {{ ioc.source }}</p>
+          <h1 class="mono ioc-title">{{ ioc.value }}</h1>
+          <div class="cs-actions">
+            <span class="cs-badge" [ngClass]="'verdict-' + ioc.verdict.toLowerCase()">{{ ioc.verdict | enumLabel }}</span>
+            <span class="cs-status" [attr.data-status]="ioc.status">{{ ioc.status | enumLabel }}</span>
+            <span *ngIf="ioc.expired && ioc.status === 'ACTIVE'" class="cs-badge neutral">Past expiry</span>
+            <span class="tlp" [attr.data-tlp]="ioc.tlp">TLP:{{ ioc.tlp }}</span>
+            <span *ngFor="let t of ioc.tags" class="cs-badge neutral">{{ t }}</span>
+          </div>
+        </div>
+        <div class="cs-actions" *ngIf="ioc.capabilities.manage">
+          <button mat-flat-button color="primary" type="button" [disabled]="runner.busy" (click)="enrich(ioc)">
+            <mat-icon>travel_explore</mat-icon> Enrich now</button>
+          <button mat-stroked-button type="button" *ngFor="let a of statusActions(ioc.status)" [disabled]="runner.busy"
+                  (click)="changeStatus(ioc, a.target)">{{ a.label }}</button>
+        </div>
+      </header>
+
+      <p class="cs-error" role="alert" *ngIf="runner.error">{{ runner.error.message }}</p>
+      <p class="run-note" *ngIf="lastRun" role="status">
+        Enrichment finished: {{ lastRun.count }} SIMULATED result(s).
+        {{ lastRun.applied ? 'The score was updated.' : 'The analyst score is pinned, so it was kept.' }}</p>
+
+      <div class="cs-grid">
+        <div class="cs-card tabs-card">
+          <ng-container *ngIf="workspace$ | async as ws">
+            <app-state-message *ngIf="ws.status === 'loading'" type="loading"></app-state-message>
+            <app-state-message *ngIf="ws.status === 'error'" type="error" [message]="ws.error.message" (retry)="reload()"></app-state-message>
+            <mat-tab-group animationDuration="0ms" *ngIf="ws.status === 'ready'">
+              <mat-tab [label]="'Enrichment (' + latest(ws.data.enrichments).length + ')'">
+                <div class="tab">
+                  <p class="simulated-note"><mat-icon>science</mat-icon>
+                    All enrichment providers are SIMULATED: results are synthetic and deterministic; no external service is contacted.</p>
+                  <app-state-message *ngIf="!ws.data.enrichments.length" type="empty" message="Not enriched yet."></app-state-message>
+                  <ul class="rows">
+                    <li *ngFor="let r of latest(ws.data.enrichments); trackBy: trackById">
+                      <span class="cs-badge" [ngClass]="'verdict-' + r.verdict.toLowerCase()">{{ r.verdict | enumLabel }}</span>
+                      <span class="grow"><strong>{{ r.provider }}</strong>
+                        <small>{{ r.summary }}</small></span>
+                      <span>{{ r.score === null ? 'context' : r.score + '/100' }}</span>
+                      <small>{{ r.createdAt | date: 'dd MMM, HH:mm' }}</small>
+                    </li>
+                  </ul>
+                  <p class="muted" *ngIf="ws.data.enrichments.length > latest(ws.data.enrichments).length">
+                    {{ ws.data.enrichments.length }} results in the history ({{ ws.data.enrichments.length - latest(ws.data.enrichments).length }} older).</p>
+                </div>
+              </mat-tab>
+
+              <mat-tab [label]="'Alerts (' + ws.data.alerts.length + ')'">
+                <div class="tab">
+                  <form class="inline" *ngIf="ioc.capabilities.manage" [formGroup]="alertForm" (ngSubmit)="linkAlert(ioc)">
+                    <mat-form-field appearance="outline">
+                      <mat-label>Link alert by reference</mat-label>
+                      <input matInput formControlName="reference" placeholder="ALT-000123" maxlength="20">
+                    </mat-form-field>
+                    <button mat-stroked-button type="submit" [disabled]="runner.busy">Link</button>
+                  </form>
+                  <p class="cs-error" role="alert" *ngIf="notFound">No alert with reference {{ notFound }} was found.</p>
+                  <app-state-message *ngIf="!ws.data.alerts.length" type="empty"
+                                     message="No linked or matching alerts."></app-state-message>
+                  <ul class="rows">
+                    <li *ngFor="let a of ws.data.alerts; trackBy: trackById">
+                      <span class="cs-badge" [ngClass]="'sev-' + a.severity.toLowerCase()">{{ a.severity | enumLabel }}</span>
+                      <a class="mono" [routerLink]="['/alerts', a.id]">{{ a.reference }}</a>
+                      <span class="grow">{{ a.title }}<small>{{ a.sourceIp || '—' }} → {{ a.destinationIp || '—' }} · {{ a.detectedAt | date: 'dd MMM, HH:mm' }}</small></span>
+                      <span class="cs-badge neutral">{{ a.match === 'LINKED' ? 'Linked' : 'Matches ' + (a.match === 'SOURCE_IP' ? 'source IP' : 'destination IP') }}</span>
+                      <ng-container *ngIf="ioc.capabilities.manage">
+                        <button mat-icon-button type="button" *ngIf="a.match !== 'LINKED'" [disabled]="runner.busy"
+                                (click)="linkSighting(ioc, a)" [attr.aria-label]="'Link ' + a.reference"><mat-icon>link</mat-icon></button>
+                        <button mat-icon-button type="button" *ngIf="a.match === 'LINKED'" [disabled]="runner.busy"
+                                (click)="unlinkAlert(ioc, a)" [attr.aria-label]="'Unlink ' + a.reference"><mat-icon>link_off</mat-icon></button>
+                      </ng-container>
+                    </li>
+                  </ul>
+                </div>
+              </mat-tab>
+
+              <mat-tab [label]="'Used in (' + (ws.data.investigations.length + ws.data.reports.length) + ')'">
+                <div class="tab">
+                  <h4 class="section-title">Investigations</h4>
+                  <p class="muted" *ngIf="!ws.data.investigations.length">Not linked to any investigation.</p>
+                  <ul class="rows">
+                    <li *ngFor="let v of ws.data.investigations; trackBy: trackById">
+                      <a class="mono" [routerLink]="['/investigations', v.id]">{{ v.reference }}</a>
+                      <span class="grow">{{ v.title }}</span>
+                      <span class="cs-status" [attr.data-status]="v.status">{{ v.status | enumLabel }}</span>
+                    </li>
+                  </ul>
+                  <h4 class="section-title">Reports</h4>
+                  <p class="muted" *ngIf="!ws.data.reports.length">Not in any report.</p>
+                  <ul class="rows">
+                    <li *ngFor="let r of ws.data.reports; trackBy: trackById">
+                      <a class="mono" [routerLink]="['../../reports', r.id]">{{ r.reference }}</a>
+                      <span class="grow">{{ r.title }}</span>
+                      <span class="cs-badge neutral">{{ r.status | enumLabel }}</span>
+                    </li>
+                  </ul>
+                </div>
+              </mat-tab>
+            </mat-tab-group>
+          </ng-container>
+        </div>
+
+        <aside class="side">
+          <div class="cs-card">
+            <div class="score">
+              <div><span class="big">{{ ioc.scoreSource === 'NONE' ? '—' : ioc.reputation }}</span><small>reputation</small></div>
+              <div><span class="big">{{ ioc.scoreSource === 'NONE' ? '—' : ioc.confidence + '%' }}</span><small>confidence</small></div>
+            </div>
+            <div class="meter" *ngIf="ioc.scoreSource !== 'NONE'" role="img" [attr.aria-label]="'Reputation ' + ioc.reputation + ' of 100'">
+              <span [style.width.%]="ioc.reputation"></span></div>
+            <p class="text">{{ ioc.scoreSource === 'ANALYST' ? 'Analyst score (pinned: enrichment keeps it).'
+              : ioc.scoreSource === 'ENRICHMENT' ? 'Score from enrichment.' : 'Not scored yet: run enrichment or set a score.' }}</p>
+            <dl class="cs-facts">
+              <div><dt>Actor</dt><dd>{{ ioc.actorName || '—' }}</dd></div>
+              <div><dt>Campaign</dt><dd>{{ ioc.campaignName || '—' }}</dd></div>
+              <div><dt>First seen</dt><dd>{{ (ioc.firstSeen | date: 'dd MMM yyyy') || '—' }}</dd></div>
+              <div><dt>Last seen</dt><dd>{{ (ioc.lastSeen | date: 'dd MMM yyyy') || '—' }}</dd></div>
+              <div><dt>Expires</dt><dd>{{ (ioc.expiresAt | date: 'dd MMM yyyy') || 'Never' }}</dd></div>
+              <div><dt>Last enriched</dt><dd>{{ (ioc.lastEnrichedAt | date: 'dd MMM, HH:mm') || 'Never' }}</dd></div>
+            </dl>
+            <p class="text" *ngIf="ioc.description">{{ ioc.description }}</p>
+          </div>
+
+          <ng-container *ngIf="ioc.capabilities.manage">
+            <div class="cs-card">
+              <div class="cs-card-header"><h3>Analyst score</h3></div>
+              <form class="cs-form" [formGroup]="scoreForm" (ngSubmit)="pinScore(ioc)">
+                <mat-form-field appearance="outline">
+                  <mat-label>Reputation (0 benign – 100 malicious)</mat-label>
+                  <input matInput type="number" min="0" max="100" formControlName="reputation">
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Confidence (0–100)</mat-label>
+                  <input matInput type="number" min="0" max="100" formControlName="confidence">
+                </mat-form-field>
+                <div class="cs-actions">
+                  <button mat-stroked-button type="submit" [disabled]="runner.busy">Pin score</button>
+                  <button mat-button type="button" *ngIf="ioc.scoreSource === 'ANALYST'" [disabled]="runner.busy"
+                          (click)="useEnrichmentScore(ioc)">Use enrichment score</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="cs-card">
+              <div class="cs-card-header"><h3>Details</h3></div>
+              <form class="cs-form" [formGroup]="editForm" (ngSubmit)="saveDetails(ioc)">
+                <mat-form-field appearance="outline">
+                  <mat-label>TLP</mat-label>
+                  <mat-select formControlName="tlp">
+                    <mat-option *ngFor="let t of tlps" [value]="t">TLP:{{ t }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Threat actor</mat-label>
+                  <mat-select formControlName="actorId">
+                    <mat-option value="">None</mat-option>
+                    <mat-option *ngFor="let a of actors$ | async" [value]="a.id">{{ a.name }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Campaign</mat-label>
+                  <mat-select formControlName="campaignId">
+                    <mat-option value="">None</mat-option>
+                    <mat-option *ngFor="let c of campaigns$ | async" [value]="c.id">{{ c.name }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Tags (comma-separated)</mat-label>
+                  <input matInput formControlName="tags">
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Expires on</mat-label>
+                  <input matInput type="date" formControlName="expiresOn">
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Description</mat-label>
+                  <textarea matInput formControlName="description" rows="3"></textarea>
+                </mat-form-field>
+                <button mat-stroked-button type="submit" [disabled]="runner.busy">Save details</button>
+              </form>
+            </div>
+          </ng-container>
+        </aside>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>

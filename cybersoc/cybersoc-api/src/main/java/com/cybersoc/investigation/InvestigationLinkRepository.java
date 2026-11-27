@@ -16,7 +16,9 @@ class InvestigationLinkRepository {
 
     enum Target {
         ALERT("investigation_alerts", "alert_id"),
-        INCIDENT("investigation_incidents", "incident_id");
+        INCIDENT("investigation_incidents", "incident_id"),
+        /** Added by V6 (threat intelligence). */
+        INDICATOR("investigation_indicators", "indicator_id");
 
         final String table;
         final String column;

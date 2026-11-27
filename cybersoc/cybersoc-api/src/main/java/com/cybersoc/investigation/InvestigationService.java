@@ -9,6 +9,7 @@ import com.cybersoc.common.exception.BusinessException;
 import com.cybersoc.common.exception.Conflicts;
 import com.cybersoc.common.exception.ResourceNotFoundException;
 import com.cybersoc.incident.IncidentService;
+import com.cybersoc.intel.IndicatorService;
 import com.cybersoc.investigation.InvestigationDtos.Capabilities;
 import com.cybersoc.investigation.InvestigationDtos.CreateInvestigationRequest;
 import com.cybersoc.investigation.InvestigationDtos.EvidenceRequest;
@@ -18,9 +19,11 @@ import com.cybersoc.investigation.InvestigationDtos.InvestigationQuery;
 import com.cybersoc.investigation.InvestigationDtos.InvestigationSummary;
 import com.cybersoc.investigation.InvestigationDtos.LinkedAlert;
 import com.cybersoc.investigation.InvestigationDtos.LinkedIncident;
+import com.cybersoc.investigation.InvestigationDtos.LinkedIndicator;
 import com.cybersoc.investigation.InvestigationDtos.NoteResponse;
 import com.cybersoc.investigation.InvestigationDtos.ObservableRequest;
 import com.cybersoc.investigation.InvestigationDtos.ObservableResponse;
+import com.cybersoc.investigation.InvestigationDtos.PromotionResponse;
 import com.cybersoc.investigation.InvestigationDtos.RelationshipRequest;
 import com.cybersoc.investigation.InvestigationDtos.RelationshipResponse;
 import com.cybersoc.investigation.InvestigationDtos.TimelineEntry;
@@ -52,8 +55,9 @@ import org.springframework.transaction.annotation.Transactional;
  * evidence, notes and the timeline. Every lookup is tenant-scoped (a record of another tenant is "not found"); every
  * change is journaled (timeline + audit) in the same transaction; a concluded investigation is read-only.
  *
- * <p>Alerts and incidents are validated through {@link AlertService} / {@link IncidentService}: linking never changes
- * them (an investigation is analysis, not response).
+ * <p>Alerts, incidents and indicators are validated through their own services ({@link AlertService},
+ * {@link IncidentService}, {@link IndicatorService}): linking never changes them (an investigation is analysis, not
+ * response).
  */
 @Service
 public class InvestigationService {
@@ -68,6 +72,7 @@ public class InvestigationService {
     private final InvestigationJournal journal;
     private final AlertService alertService;
     private final IncidentService incidentService;
+    private final IndicatorService indicatorService;
     private final UserDirectoryService directory;
     private final CurrentUserProvider currentUser;
     private final EntityManager entityManager;
@@ -78,7 +83,7 @@ public class InvestigationService {
                                 InvestigationEvidenceRepository evidence, InvestigationNoteRepository notes,
                                 InvestigationLinkRepository links, InvestigationQueryRepository queries,
                                 InvestigationJournal journal, AlertService alertService, IncidentService incidentService,
-                                UserDirectoryService directory, CurrentUserProvider currentUser,
+                                IndicatorService indicatorService, UserDirectoryService directory, CurrentUserProvider currentUser,
                                 EntityManager entityManager, Clock clock) {
         this.investigations = investigations;
         this.observables = observables;
@@ -90,6 +95,7 @@ public class InvestigationService {
         this.journal = journal;
         this.alertService = alertService;
         this.incidentService = incidentService;
+        this.indicatorService = indicatorService;
         this.directory = directory;
         this.currentUser = currentUser;
         this.entityManager = entityManager;
@@ -110,12 +116,14 @@ public class InvestigationService {
         InvestigationQueryRepository.InvestigationRow row = queries.detail(tenantId, investigationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Investigation", investigationId));
         InvestigationSummary s = row.summary();
-        Capabilities capabilities = new Capabilities(currentUser.hasPermission(Permissions.INVESTIGATIONS_MANAGE));
+        boolean manage = currentUser.hasPermission(Permissions.INVESTIGATIONS_MANAGE);
+        Capabilities capabilities = new Capabilities(manage, manage && currentUser.hasPermission(Permissions.INTEL_MANAGE));
         List<InvestigationStatus> transitions = capabilities.manage() ? List.copyOf(s.status().next()) : List.of();
         return new InvestigationDetail(s.id(), s.reference(), s.title(), row.hypothesis(), s.status(), s.priority(),
                 s.verdict(), row.conclusion(), s.ownerId(), s.ownerName(), row.createdById(), row.createdByName(),
                 row.concludedAt(), s.createdAt(), s.updatedAt(), row.version(), s.alertCount(), s.incidentCount(),
-                s.observableCount(), row.relationshipCount(), row.evidenceCount(), row.noteCount(), transitions,
+                s.observableCount(), row.relationshipCount(), row.evidenceCount(), row.noteCount(),
+                row.indicatorCount(), transitions,
                 capabilities);
     }
 
@@ -129,6 +137,12 @@ public class InvestigationService {
     public List<LinkedIncident> incidents(UUID investigationId) {
         UUID tenantId = readable(investigationId);
         return queries.incidents(tenantId, investigationId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LinkedIndicator> indicators(UUID investigationId) {
+        UUID tenantId = readable(investigationId);
+        return queries.indicators(tenantId, investigationId);
     }
 
     @Transactional(readOnly = true)
@@ -260,6 +274,18 @@ public class InvestigationService {
         unlink(investigationId, Target.INCIDENT, incidentId);
     }
 
+    @Transactional
+    public List<LinkedIndicator> linkIndicators(UUID investigationId, List<UUID> indicatorIds) {
+        CurrentUser user = currentUser.require();
+        linkAll(load(user.tenantId(), investigationId), user, Target.INDICATOR, indicatorIds);
+        return queries.indicators(user.tenantId(), investigationId);
+    }
+
+    @Transactional
+    public void unlinkIndicator(UUID investigationId, UUID indicatorId) {
+        unlink(investigationId, Target.INDICATOR, indicatorId);
+    }
+
     /** Validates every id first (all or nothing), then links those not linked yet; one timeline entry per call. */
     private void linkAll(Investigation investigation, CurrentUser user, Target target, List<UUID> ids) {
         Set<UUID> requested = new LinkedHashSet<>(ids);
@@ -267,12 +293,10 @@ public class InvestigationService {
             return;
         }
         investigation.requireOpen("link records to");
-        Map<UUID, String> references = target == Target.ALERT
-                ? alertService.references(user.tenantId(), requested)
-                : incidentService.references(user.tenantId(), requested);
+        Map<UUID, String> references = references(user, target, requested);
         for (UUID id : requested) {
             if (!references.containsKey(id)) {
-                throw new ResourceNotFoundException(target == Target.ALERT ? "Alert" : "Incident", id);
+                throw new ResourceNotFoundException(noun(target), id);
             }
         }
         Instant now = clock.instant();
@@ -283,11 +307,15 @@ public class InvestigationService {
             }
         }
         if (!linked.isEmpty()) {
-            boolean alerts = target == Target.ALERT;
-            journal.record(investigation, user, alerts ? EventType.ALERTS_LINKED : EventType.INCIDENTS_LINKED,
-                    alerts ? "INVESTIGATION_ALERTS_LINKED" : "INVESTIGATION_INCIDENTS_LINKED",
-                    linked.size() + (alerts ? " alert(s)" : " incident(s)") + " linked: " + String.join(", ", linked),
-                    details(alerts ? "alerts" : "incidents", linked));
+            String plural = target.name().toLowerCase() + "s";
+            EventType type = switch (target) {
+                case ALERT -> EventType.ALERTS_LINKED;
+                case INCIDENT -> EventType.INCIDENTS_LINKED;
+                case INDICATOR -> EventType.INDICATORS_LINKED;
+            };
+            journal.record(investigation, user, type, "INVESTIGATION_" + plural.toUpperCase() + "_LINKED",
+                    linked.size() + " " + target.name().toLowerCase() + "(s) linked: " + String.join(", ", linked),
+                    details(plural, linked));
         }
     }
 
@@ -295,16 +323,33 @@ public class InvestigationService {
         CurrentUser user = currentUser.require();
         Investigation investigation = load(user.tenantId(), investigationId);
         investigation.requireOpen("change the links of");
-        boolean alert = target == Target.ALERT;
         if (!links.unlink(target, user.tenantId(), investigationId, targetId)) {
-            throw new ResourceNotFoundException(alert ? "Linked alert" : "Linked incident", targetId);
+            throw new ResourceNotFoundException("Linked " + noun(target).toLowerCase(), targetId);
         }
-        Map<UUID, String> refs = alert ? alertService.references(user.tenantId(), Set.of(targetId))
-                : incidentService.references(user.tenantId(), Set.of(targetId));
-        String reference = refs.getOrDefault(targetId, targetId.toString());
-        journal.record(investigation, user, alert ? EventType.ALERT_UNLINKED : EventType.INCIDENT_UNLINKED,
-                alert ? "INVESTIGATION_ALERT_UNLINKED" : "INVESTIGATION_INCIDENT_UNLINKED",
-                (alert ? "Alert " : "Incident ") + reference + " removed", details(alert ? "alert" : "incident", reference));
+        String reference = references(user, target, Set.of(targetId)).getOrDefault(targetId, targetId.toString());
+        EventType type = switch (target) {
+            case ALERT -> EventType.ALERT_UNLINKED;
+            case INCIDENT -> EventType.INCIDENT_UNLINKED;
+            case INDICATOR -> EventType.INDICATOR_UNLINKED;
+        };
+        journal.record(investigation, user, type, "INVESTIGATION_" + target.name() + "_UNLINKED",
+                noun(target) + " " + reference + " removed", details(target.name().toLowerCase(), reference));
+    }
+
+    private Map<UUID, String> references(CurrentUser user, Target target, Set<UUID> ids) {
+        return switch (target) {
+            case ALERT -> alertService.references(user.tenantId(), ids);
+            case INCIDENT -> incidentService.references(user.tenantId(), ids);
+            case INDICATOR -> indicatorService.references(user.tenantId(), ids);
+        };
+    }
+
+    private static String noun(Target target) {
+        return switch (target) {
+            case ALERT -> "Alert";
+            case INCIDENT -> "Incident";
+            case INDICATOR -> "Indicator";
+        };
     }
 
     // ---- observables and relationships ---------------------------------------------
@@ -342,6 +387,27 @@ public class InvestigationService {
         journal.record(investigation, user, EventType.OBSERVABLE_REMOVED, "INVESTIGATION_OBSERVABLE_REMOVED",
                 "Observable removed: " + observable.getValue(),
                 details("type", observable.getType(), "value", observable.getValue()));
+    }
+
+    /**
+     * Turns an observable into a threat-intel indicator (or finds the existing one) and links it to this
+     * investigation. Needs investigations.manage and intel.manage (checked by the controller).
+     */
+    @Transactional
+    public PromotionResponse promoteObservable(UUID investigationId, UUID observableId) {
+        CurrentUser user = currentUser.require();
+        Investigation investigation = load(user.tenantId(), investigationId);
+        investigation.requireOpen("promote observables of");
+        InvestigationObservable observable = observable(user.tenantId(), investigationId, observableId);
+        IndicatorService.Promotion promotion = indicatorService.promote(observable.getType(), observable.getValue(),
+                "Investigation " + investigation.getReference());
+        links.link(Target.INDICATOR, user.tenantId(), investigationId, promotion.indicatorId(), user.userId(),
+                clock.instant());
+        journal.record(investigation, user, EventType.OBSERVABLE_PROMOTED, "INVESTIGATION_OBSERVABLE_PROMOTED",
+                (promotion.created() ? "Promoted to a new indicator: " : "Linked to the existing indicator: ")
+                        + promotion.value(),
+                details("indicatorId", promotion.indicatorId(), "created", promotion.created()));
+        return new PromotionResponse(promotion.indicatorId(), promotion.value(), promotion.created());
     }
 
     @Transactional

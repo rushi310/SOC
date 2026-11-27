@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { PageResponse } from '../../../core/models/api.model';
-import { AlertDetail, AlertDisposition, AlertEvent, AlertQuery, AlertSummary } from '../models/alert.models';
+import { AlertDetail, AlertDisposition, AlertEvent, AlertIndicator, AlertQuery, AlertSummary } from '../models/alert.models';
 
 /** Typed client for /api/v1/alerts. Components never build URLs or parse HTTP errors themselves. */
 @Injectable()
@@ -12,6 +12,11 @@ export class AlertsApiService {
   private readonly api = `${environment.apiBaseUrl}/alerts`;
 
   constructor(private readonly http: HttpClient) {}
+
+  /** Indicators linked to the alert or matching its IPs, from the threat-intel API (needs intel.read). */
+  indicators(alertId: string): Observable<AlertIndicator[]> {
+    return this.http.get<AlertIndicator[]>(`${environment.apiBaseUrl}/intel/alerts/${alertId}/indicators`);
+  }
 
   search(query: AlertQuery): Observable<PageResponse<AlertSummary>> {
     let params = new HttpParams()

@@ -6,6 +6,7 @@ import { ActionRunner } from '../../../../shared/utils/action-runner';
 import { LoadState, reloadState } from '../../../../shared/utils/load-state';
 import {
   InvestigationDetail,
+  INDICATOR_CAPABLE,
   OBSERVABLE_HINTS,
   OBSERVABLE_TYPES,
   ObservableItem,
@@ -61,6 +62,7 @@ export class InvestigationObservablesComponent implements OnDestroy {
   readonly hints = OBSERVABLE_HINTS;
   readonly mapSize = MAP_SIZE;
   editable = false;
+  promotable = false;
 
   readonly observableForm = this.fb.nonNullable.group({
     type: ['IP_ADDRESS' as ObservableType, Validators.required],
@@ -87,6 +89,7 @@ export class InvestigationObservablesComponent implements OnDestroy {
   @Input() set investigation(value: InvestigationDetail) {
     this.current = value;
     this.editable = value.capabilities.manage && value.status !== 'CONCLUDED';
+    this.promotable = this.editable && value.capabilities.promote;
     this.investigation$.next(value);
   }
 
@@ -108,6 +111,17 @@ export class InvestigationObservablesComponent implements OnDestroy {
         this.observableForm.reset({ type: v.type, value: '', note: '' });
         this.changed.emit();
       });
+  }
+
+  /** Network and file observables that are not yet a known indicator can be promoted (needs intel.manage). */
+  canPromote(observable: ObservableItem): boolean {
+    return this.promotable && !observable.indicatorId && INDICATOR_CAPABLE.includes(observable.type);
+  }
+
+  promote(observable: ObservableItem): void {
+    if (this.current) {
+      this.runner.run(this.api.promote(this.current.id, observable.id), () => this.changed.emit());
+    }
   }
 
   removeObservable(observable: ObservableItem): void {

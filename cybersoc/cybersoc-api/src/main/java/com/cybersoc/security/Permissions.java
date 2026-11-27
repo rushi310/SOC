@@ -20,6 +20,8 @@ public final class Permissions {
     /** Added by V5: create and work investigations. */
     public static final String INVESTIGATIONS_MANAGE = "investigations.manage";
     public static final String INTEL_READ = "intel.read";
+    /** Added by V6: curate indicators, actors, campaigns and reports; run enrichment. */
+    public static final String INTEL_MANAGE = "intel.manage";
     public static final String PLAYBOOKS_APPROVE = "playbooks.approve";
     public static final String DETECTIONS_DEPLOY = "detections.deploy";
     public static final String USERS_MANAGE = "users.manage";

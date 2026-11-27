@@ -30,6 +30,11 @@
           <span class="grow"><span class="mono">{{ o.value }}</span>
             <small>{{ o.note ? o.note + ' · ' : '' }}{{ o.addedByName || '—' }} · {{ o.addedAt | date: 'dd MMM, HH:mm' }}
               · {{ o.relationshipCount }} relationship(s)</small></span>
+          <a *ngIf="o.indicatorId" class="cs-badge" [ngClass]="'verdict-' + (o.indicatorVerdict || 'unknown').toLowerCase()"
+             [routerLink]="['/threat-intelligence/indicators', o.indicatorId]" title="Known indicator: open in Threat Intelligence">
+            IOC · {{ o.indicatorVerdict | enumLabel }}{{ o.indicatorVerdict === 'UNKNOWN' ? '' : ' ' + o.indicatorReputation }}</a>
+          <button mat-stroked-button type="button" class="promote" *ngIf="canPromote(o)" [disabled]="runner.busy"
+                  (click)="promote(o)" [attr.aria-label]="'Promote ' + o.value + ' to an indicator'">Promote to IOC</button>
           <button mat-icon-button type="button" *ngIf="editable" [disabled]="runner.busy" (click)="removeObservable(o)"
                   [attr.aria-label]="'Remove ' + o.value"><mat-icon>delete_outline</mat-icon></button>
         </li>

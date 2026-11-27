@@ -12,10 +12,12 @@ import com.cybersoc.investigation.InvestigationDtos.InvestigationSummary;
 import com.cybersoc.investigation.InvestigationDtos.LinkRequest;
 import com.cybersoc.investigation.InvestigationDtos.LinkedAlert;
 import com.cybersoc.investigation.InvestigationDtos.LinkedIncident;
+import com.cybersoc.investigation.InvestigationDtos.LinkedIndicator;
 import com.cybersoc.investigation.InvestigationDtos.NoteRequest;
 import com.cybersoc.investigation.InvestigationDtos.NoteResponse;
 import com.cybersoc.investigation.InvestigationDtos.ObservableRequest;
 import com.cybersoc.investigation.InvestigationDtos.ObservableResponse;
+import com.cybersoc.investigation.InvestigationDtos.PromotionResponse;
 import com.cybersoc.investigation.InvestigationDtos.RelationshipRequest;
 import com.cybersoc.investigation.InvestigationDtos.RelationshipResponse;
 import com.cybersoc.investigation.InvestigationDtos.TimelineEntry;
@@ -52,6 +54,7 @@ public class InvestigationController {
 
     private static final String READ = "hasAuthority('" + Permissions.INVESTIGATIONS_READ + "')";
     private static final String MANAGE = "hasAuthority('" + Permissions.INVESTIGATIONS_MANAGE + "')";
+    private static final String INTEL_MANAGE = "hasAuthority('" + Permissions.INTEL_MANAGE + "')";
 
     private final InvestigationService investigations;
 
@@ -174,6 +177,34 @@ public class InvestigationController {
     @Operation(summary = "Remove an observable and its relationships")
     public void removeObservable(@PathVariable UUID id, @PathVariable UUID observableId) {
         investigations.removeObservable(id, observableId);
+    }
+
+    @PostMapping("/{id}/observables/{observableId}/promote")
+    @PreAuthorize(MANAGE + " and " + INTEL_MANAGE)
+    @Operation(summary = "Turn an observable into a threat-intel indicator (or reuse the existing one) and link it")
+    public PromotionResponse promoteObservable(@PathVariable UUID id, @PathVariable UUID observableId) {
+        return investigations.promoteObservable(id, observableId);
+    }
+
+    // ---- linked indicators (threat intelligence) -----------------------------------
+
+    @GetMapping("/{id}/indicators")
+    @PreAuthorize(READ)
+    public List<LinkedIndicator> indicators(@PathVariable UUID id) {
+        return investigations.indicators(id);
+    }
+
+    @PostMapping("/{id}/indicators")
+    @PreAuthorize(MANAGE)
+    public List<LinkedIndicator> linkIndicators(@PathVariable UUID id, @Valid @RequestBody LinkRequest request) {
+        return investigations.linkIndicators(id, request.ids());
+    }
+
+    @DeleteMapping("/{id}/indicators/{indicatorId}")
+    @PreAuthorize(MANAGE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unlinkIndicator(@PathVariable UUID id, @PathVariable UUID indicatorId) {
+        investigations.unlinkIndicator(id, indicatorId);
     }
 
     @GetMapping("/{id}/relationships")

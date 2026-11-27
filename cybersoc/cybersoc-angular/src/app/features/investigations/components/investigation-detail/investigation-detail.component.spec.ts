@@ -78,7 +78,7 @@ describe('InvestigationDetailComponent', () => {
   });
 
   it('hides every editing control without investigations.manage', async () => {
-    await setup(makeInvestigation({ allowedTransitions: [], capabilities: { manage: false } }));
+    await setup(makeInvestigation({ allowedTransitions: [], capabilities: { manage: false, promote: false } }));
 
     expect(buttonLabels()).toEqual([]);
     expect(el().textContent).not.toContain('Save owner');

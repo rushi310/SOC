@@ -44,6 +44,8 @@ export interface InvestigationSummary {
 
 export interface InvestigationCapabilities {
   manage: boolean;
+  /** May turn observables into threat-intel indicators (needs intel.manage too). */
+  promote: boolean;
 }
 
 export interface InvestigationDetail extends InvestigationSummary {
@@ -56,6 +58,7 @@ export interface InvestigationDetail extends InvestigationSummary {
   relationshipCount: number;
   evidenceCount: number;
   noteCount: number;
+  indicatorCount: number;
   allowedTransitions: InvestigationStatus[];
   capabilities: InvestigationCapabilities;
 }
@@ -79,6 +82,31 @@ export interface ObservableItem {
   addedByName: string | null;
   addedAt: string;
   relationshipCount: number;
+  /** The threat-intel indicator with the same type and value, if one exists. */
+  indicatorId: string | null;
+  indicatorReputation: number | null;
+  indicatorVerdict: string | null;
+}
+
+/** Types that can become threat-intel indicators. */
+export const INDICATOR_CAPABLE: readonly ObservableType[] = ['IP_ADDRESS', 'DOMAIN', 'URL', 'FILE_HASH'];
+
+export interface LinkedIndicator {
+  id: string;
+  type: ObservableType;
+  value: string;
+  reputation: number;
+  verdict: string;
+  status: string;
+  tlp: string;
+  linkedByName: string | null;
+  linkedAt: string;
+}
+
+export interface Promotion {
+  indicatorId: string;
+  value: string;
+  created: boolean;
 }
 
 export interface Relationship {

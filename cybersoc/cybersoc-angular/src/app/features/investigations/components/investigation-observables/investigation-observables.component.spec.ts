@@ -15,6 +15,8 @@ import { InvestigationObservablesComponent, layout } from './investigation-obser
 
 const host = makeObservable({ id: 'o-1', type: 'HOSTNAME', value: 'fin-ws-042' });
 const ip = makeObservable({ id: 'o-2', type: 'IP_ADDRESS', value: '203.0.113.45' });
+const known = makeObservable({ id: 'o-3', type: 'DOMAIN', value: 'cdn-update.example', indicatorId: 'ioc-1',
+  indicatorReputation: 82, indicatorVerdict: 'MALICIOUS' });
 const rel: Relationship = {
   id: 'r-1', sourceId: 'o-1', sourceType: 'HOSTNAME', sourceValue: 'fin-ws-042', relation: 'COMMUNICATED_WITH',
   targetId: 'o-2', targetType: 'IP_ADDRESS', targetValue: '203.0.113.45', note: null, createdByName: 'Sam',
@@ -47,8 +49,8 @@ describe('InvestigationObservablesComponent', () => {
 
   async function setup(manage: boolean, status: 'ACTIVE' | 'CONCLUDED' = 'ACTIVE'): Promise<void> {
     api = jasmine.createSpyObj<InvestigationsApiService>('InvestigationsApiService',
-      ['observables', 'relationships', 'addObservable', 'addRelationship', 'removeObservable']);
-    api.observables.and.returnValue(of([host, ip]));
+      ['observables', 'relationships', 'addObservable', 'addRelationship', 'removeObservable', 'promote']);
+    api.observables.and.returnValue(of([host, ip, known]));
     api.relationships.and.returnValue(of([rel]));
     await TestBed.configureTestingModule({
       declarations: [InvestigationObservablesComponent],
@@ -57,7 +59,7 @@ describe('InvestigationObservablesComponent', () => {
       providers: [{ provide: InvestigationsApiService, useValue: api }]
     }).compileComponents();
     fixture = TestBed.createComponent(InvestigationObservablesComponent);
-    fixture.componentInstance.investigation = makeInvestigation({ status, capabilities: { manage } });
+    fixture.componentInstance.investigation = makeInvestigation({ status, capabilities: { manage, promote: manage } });
     fixture.detectChanges();
   }
 
@@ -69,7 +71,7 @@ describe('InvestigationObservablesComponent', () => {
     expect(el().textContent).toContain('fin-ws-042');
     expect(el().textContent).toContain('Communicated with');
     expect(el().querySelectorAll('svg line').length).toBe(1);
-    expect(el().querySelectorAll('svg g').length).toBe(2);
+    expect(el().querySelectorAll('svg g').length).toBe(3);
   });
 
   it('offers no forms or remove buttons to read-only users', async () => {
@@ -100,5 +102,19 @@ describe('InvestigationObservablesComponent', () => {
     expect(api.addObservable).toHaveBeenCalledWith('v-1', { type: 'DOMAIN', value: 'evil[.]example', note: null });
     expect(changed).toHaveBeenCalled();
     expect(fixture.componentInstance.observableForm.getRawValue().type).toBe('DOMAIN');
+  });
+
+  it('marks known indicators and offers promotion only for unknown network and file observables', async () => {
+    await setup(true);
+    api.promote.and.returnValue(of({ indicatorId: 'ioc-9', value: '203.0.113.45', created: true }));
+    const changed = spyOn(fixture.componentInstance.changed, 'emit');
+    const promoteButtons = () => Array.from(el().querySelectorAll('button.promote')).map((b) => b.getAttribute('aria-label'));
+
+    expect(el().textContent).toContain('IOC · Malicious 82');
+    expect(promoteButtons()).toEqual(['Promote 203.0.113.45 to an indicator']); // not the host, not the known domain
+
+    fixture.componentInstance.promote(ip);
+    expect(api.promote).toHaveBeenCalledWith('v-1', 'o-2');
+    expect(changed).toHaveBeenCalled();
   });
 });

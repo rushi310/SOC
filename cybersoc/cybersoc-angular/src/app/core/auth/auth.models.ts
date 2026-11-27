@@ -34,6 +34,7 @@ export const Permission = {
   InvestigationsRead: 'investigations.read',
   InvestigationsManage: 'investigations.manage',
   IntelRead: 'intel.read',
+  IntelManage: 'intel.manage',
   PlaybooksApprove: 'playbooks.approve',
   DetectionsDeploy: 'detections.deploy',
   UsersManage: 'users.manage',

@@ -4,14 +4,26 @@ import { Observable, ReplaySubject, combineLatest, of, switchMap } from 'rxjs';
 
 import { ActionRunner } from '../../../../shared/utils/action-runner';
 import { LoadState, reloadState } from '../../../../shared/utils/load-state';
-import { InvestigationDetail, LinkedRecord } from '../../models/investigation.models';
+import {
+  INDICATOR_CAPABLE,
+  InvestigationDetail,
+  LinkedIndicator,
+  LinkedRecord,
+  ObservableType
+} from '../../models/investigation.models';
 import { InvestigationsApiService, LinkKind } from '../../services/investigations-api.service';
 
 const REFERENCE: Record<LinkKind, RegExp> = { alerts: /^ALT-\d+$/i, incidents: /^INC-\d+$/i };
 
+interface Links {
+  alerts: LinkedRecord[];
+  incidents: LinkedRecord[];
+  indicators: LinkedIndicator[];
+}
+
 /**
- * Alerts and incidents the investigation draws on. Link by reference (ALT-000123 / INC-000045) or remove a link.
- * Linking never changes the alert or incident itself.
+ * Alerts, incidents and threat-intel indicators the investigation draws on. Link alerts/incidents by reference
+ * (ALT-000123 / INC-000045) and indicators by value. Linking never changes the linked record itself.
  */
 @Component({
   selector: 'app-investigation-links',
@@ -47,6 +59,33 @@ const REFERENCE: Record<LinkKind, RegExp> = { alerts: /^ALT-\d+$/i, incidents: /
               </li>
             </ul>
           </ng-container>
+          <h4 class="group-title">Indicators ({{ state.data.indicators.length }})</h4>
+          <form class="inline" *ngIf="editable" [formGroup]="indicatorForm" (ngSubmit)="linkIndicator()">
+            <mat-form-field appearance="outline">
+              <mat-label>Type</mat-label>
+              <mat-select formControlName="type">
+                <mat-option *ngFor="let t of indicatorTypes" [value]="t">{{ t | enumLabel }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="grow">
+              <mat-label>Existing indicator value</mat-label>
+              <input matInput formControlName="value" maxlength="2048">
+            </mat-form-field>
+            <button mat-stroked-button type="submit" [disabled]="runner.busy">Link indicator</button>
+          </form>
+          <p class="cs-error" role="alert" *ngIf="indicatorNotFound">No indicator for {{ indicatorNotFound }}.
+            Add it as an observable and promote it, or create it in Threat Intelligence.</p>
+          <app-state-message *ngIf="!state.data.indicators.length" type="empty" message="No indicators linked yet."></app-state-message>
+          <ul class="rows">
+            <li *ngFor="let i of state.data.indicators; trackBy: trackById">
+              <span class="cs-badge" [ngClass]="'verdict-' + i.verdict.toLowerCase()">{{ i.verdict | enumLabel }}</span>
+              <a class="mono" [routerLink]="['/threat-intelligence/indicators', i.id]">{{ i.value }}</a>
+              <span class="grow">{{ i.type | enumLabel }} · reputation {{ i.reputation }} · TLP:{{ i.tlp }}
+                <small>linked by {{ i.linkedByName || '—' }} · {{ i.linkedAt | date: 'dd MMM, HH:mm' }}</small></span>
+              <button mat-icon-button type="button" *ngIf="editable" [disabled]="runner.busy" (click)="unlinkIndicator(i)"
+                      [attr.aria-label]="'Remove ' + i.value"><mat-icon>link_off</mat-icon></button>
+            </li>
+          </ul>
         </ng-container>
       </ng-container>
     </div>
@@ -61,18 +100,27 @@ export class InvestigationLinksComponent implements OnDestroy {
     { kind: 'alerts', label: 'Alerts' },
     { kind: 'incidents', label: 'Incidents' }
   ];
+  readonly indicatorTypes = INDICATOR_CAPABLE;
   editable = false;
   notFound: string | null = null;
+  indicatorNotFound: string | null = null;
   readonly form = this.fb.nonNullable.group({
     reference: ['', [Validators.required, Validators.pattern(/^(ALT|INC)-\d+$/i)]]
+  });
+  readonly indicatorForm = this.fb.nonNullable.group({
+    type: ['IP_ADDRESS' as ObservableType],
+    value: ['', [Validators.required, Validators.maxLength(2048)]]
   });
   readonly runner = new ActionRunner(this.cdr);
 
   private current: InvestigationDetail | null = null;
   private readonly investigation$ = new ReplaySubject<InvestigationDetail>(1);
-  readonly state$: Observable<LoadState<Record<LinkKind, LinkedRecord[]>>> = this.investigation$.pipe(
-    switchMap((inv, n) => reloadState(
-      combineLatest({ alerts: this.api.linked(inv.id, 'alerts'), incidents: this.api.linked(inv.id, 'incidents') }), n > 0))
+  readonly state$: Observable<LoadState<Links>> = this.investigation$.pipe(
+    switchMap((inv, n) => reloadState(combineLatest({
+      alerts: this.api.linked(inv.id, 'alerts'),
+      incidents: this.api.linked(inv.id, 'incidents'),
+      indicators: this.api.indicators(inv.id)
+    }), n > 0))
   );
 
   @Input() set investigation(value: InvestigationDetail) {
@@ -110,6 +158,35 @@ export class InvestigationLinksComponent implements OnDestroy {
         this.changed.emit();
       }
     );
+  }
+
+  linkIndicator(): void {
+    const investigation = this.current;
+    if (!investigation || this.indicatorForm.invalid) {
+      this.indicatorForm.markAllAsTouched();
+      return;
+    }
+    const v = this.indicatorForm.getRawValue();
+    this.indicatorNotFound = null;
+    this.runner.run(
+      this.api.findIndicator(v.type, v.value).pipe(
+        switchMap((found) => (found ? this.api.linkIndicators(investigation.id, [found.id]) : of(null)))
+      ),
+      (result) => {
+        if (result === null) {
+          this.indicatorNotFound = v.value.trim();
+          return;
+        }
+        this.indicatorForm.reset({ type: v.type, value: '' });
+        this.changed.emit();
+      }
+    );
+  }
+
+  unlinkIndicator(indicator: LinkedIndicator): void {
+    if (this.current) {
+      this.runner.run(this.api.unlinkIndicator(this.current.id, indicator.id), () => this.changed.emit());
+    }
   }
 
   unlink(kind: LinkKind, record: LinkedRecord): void {

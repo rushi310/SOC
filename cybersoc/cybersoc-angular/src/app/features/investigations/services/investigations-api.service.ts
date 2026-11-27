@@ -1,9 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, catchError, map, of, throwError } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
-import { PageResponse } from '../../../core/models/api.model';
+import { ApiError, PageResponse } from '../../../core/models/api.model';
 import {
   CreateInvestigationRequest,
   InvestigationDetail,
@@ -14,10 +14,12 @@ import {
   InvestigationStatus,
   InvestigationSummary,
   InvestigationTimelineEntry,
+  LinkedIndicator,
   LinkedRecord,
   ObservableItem,
   ObservableType,
   Priority,
+  Promotion,
   Relation,
   Relationship,
   Verdict
@@ -102,6 +104,31 @@ export class InvestigationsApiService {
     return this.http
       .get<PageResponse<{ id: string; reference: string }>>(`${environment.apiBaseUrl}/${kind}`, { params })
       .pipe(map((page) => page.content.find((r) => r.reference.toUpperCase() === wanted) ?? null));
+  }
+
+  // ---- threat-intel indicators ------------------------------------------------------
+
+  indicators(id: string): Observable<LinkedIndicator[]> {
+    return this.http.get<LinkedIndicator[]>(`${this.api}/${id}/indicators`);
+  }
+
+  linkIndicators(id: string, indicatorIds: string[]): Observable<LinkedIndicator[]> {
+    return this.http.post<LinkedIndicator[]>(`${this.api}/${id}/indicators`, { ids: indicatorIds });
+  }
+
+  unlinkIndicator(id: string, indicatorId: string): Observable<void> {
+    return this.http.delete<void>(`${this.api}/${id}/indicators/${indicatorId}`);
+  }
+
+  /** The indicator for a value through the threat-intel API, or null when there is none (404). */
+  findIndicator(type: ObservableType, value: string): Observable<{ id: string } | null> {
+    return this.http
+      .get<{ id: string }>(`${environment.apiBaseUrl}/intel/indicators/lookup`, { params: { type, value: value.trim() } })
+      .pipe(catchError((e: ApiError) => (e.status === 404 ? of(null) : throwError(() => e))));
+  }
+
+  promote(id: string, observableId: string): Observable<Promotion> {
+    return this.http.post<Promotion>(`${this.api}/${id}/observables/${observableId}/promote`, {});
   }
 
   // ---- observables and relationships -----------------------------------------------
