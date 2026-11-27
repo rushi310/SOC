@@ -9,9 +9,9 @@ updated docs, a completion report and a stop for review.
 | 2 | 2 + 3 | Authentication & RBAC; dashboard backend integration | ✅ Approved, committed |
 | 3 | 4 + 5 | Alert Operations (server-side queue, details, assignment, status workflow, escalation); Incident Management (lifecycle, tasks, evidence, containment approval) | ✅ Approved, committed |
 | 4 | 6 + 7 | Investigation Workspace (links, observables, relationships, evidence, notes, verdicts); Threat Intelligence (IOCs, scoring, simulated enrichment, actors, campaigns, reports) | ✅ Approved, committed |
-| 5 | 8 + 9 | Threat Hunting (saved hunts, runs with snapshots, findings → alerts/investigations/rules, dashboard); Detection Engineering (versioned rules, tests and backtests, deploy gate, engine, ATT&CK coverage) | ✅ Done (awaiting review) |
-| 6 | 10 + 11 | Automation & Playbooks; Integrations (replaces the simulated telemetry generator) | Next |
-| 7 | 12 + 13 | Assets & Exposure; Reports & Administration (incl. password reset, user/role admin, audit UI) | |
+| 5 | 8 + 9 | Threat Hunting (saved hunts, runs with snapshots, findings → alerts/investigations/rules, dashboard); Detection Engineering (versioned rules, tests and backtests, deploy gate, engine, ATT&CK coverage) | ✅ Approved, committed |
+| 6 | 10 + 11 | Automation & Playbooks (steps, approvals, retries, history, alert triggers); Integrations (simulated connector framework, secrets, health, ingestion; replaces the generators) | ✅ Done (awaiting review) |
+| 7 | 12 + 13 | Assets & Exposure; Reports & Administration (incl. password reset, user/role admin, audit UI) | Next |
 | 8 | 14 + 15 | Testing & security hardening; Docker, CI/CD, Kubernetes, AWS, monitoring | |
 | 9 | 16 | Documentation & portfolio | |
 
@@ -125,6 +125,42 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 | Demo data ages: "last 24 h" KPIs rely on the simulator once seed data is older than a day | `docker compose down -v` re-seeds fresh data |
 
 ---
+
+## Batch 6: Phase 10 (Automation & Playbooks) + Phase 11 (Integrations)
+
+Design (modules, connector catalog, secrets, ingestion, playbook model, retries, permission matrix, API, Angular):
+[AUTOMATION_AND_INTEGRATIONS.md](AUTOMATION_AND_INTEGRATIONS.md).
+
+### Delivered
+| Area | What |
+|---|---|
+| Schema | V10: `integrations` becomes a configurable connector (type, settings, encrypted secrets, hashed ingest token, health and counters; **only simulated rows accepted**), health-check history, ingestion batches, permissions `integrations.read/manage`; V11: playbooks, runs, run steps, attempt history, permissions `playbooks.read/manage/run` |
+| Connector framework | SPI + catalog of SIMULATED SIEM, EDR, firewall, IdP, e-mail, threat-intel and log-source connectors: settings schema, health checks, response actions, record mapping; failure modes (transient, outage) to exercise retries |
+| Secure configuration | Settings validated per type, URLs restricted to reserved test hosts, secrets AES-256-GCM encrypted (`CONNECTOR_SECRET_KEY`) and write-only, ingest tokens shown once and stored as SHA-256 |
+| Ingestion | `POST /ingest/events` with `X-Ingest-Token`: per-record validation and rejection reasons, events to telemetry, alerts through `AlertService.raise`; history and counters; the simulated connector runtime uses the same pipeline (replaces the Batch 2/5 generators) |
+| Playbooks | ACTION / APPROVAL / NOTIFY steps with variables; manual or alert-triggered (severity, sources, title, hourly limit); four-eyes approvals; retries with exponential backoff; stop or continue on failure; cancel; retry from the failed step; full attempt history |
+| Angular | Integrations (cards, add from catalog, detail with health, ingestion, token, settings) and Automation (playbooks, editor, run form, runs, run detail with approvals and history); placeholders removed; sidebar entries |
+| Audit | Every configuration change, health check, token rotation, connector action attempt, run event and decision |
+
+### Batch 6 verification (browser)
+1. Start everything as in the README (optionally with `CONNECTOR_SECRET_KEY` set to store connector secrets). The
+   first start applies V10, V11 and the `R__10`/`R__11` seeds; within seconds the simulated connectors ingest data.
+2. Sign in as `manager@cybersoc.example` → **Integrations**: nine SIMULATED connectors; *DNS Security* is Down
+   (simulated outage), *Cloud Audit Trail* Degraded. **Add integration** → EDR → URL `https://edr.vendor.com` is
+   refused; `https://edr.lab.example` and an API key → saved and Healthy; the key is never shown again.
+3. **Ingestion** → **Create ingest token** (shown once) → push records with the `curl` example: invalid records
+   appear with their reason. Set *Simulated failure mode* to Outage → **Test connection** → Down.
+4. Sign in as `tier2@cybersoc.example` → **Automation** → *Disable compromised account* → fill *input.user* and
+   *input.host* → **Start run**: it waits for approval, without an Approve button for Tier 2.
+5. As `manager@cybersoc.example` open the run → **Approve**: all steps succeed (SIMULATED). **Runs**: the seeded
+   runs show a retried transient failure, a waiting approval and a failed run with **Retry from the failed step**.
+6. Push a CRITICAL firewall alert whose title contains "malicious" (Perimeter Firewall ingest token): *Contain
+   malicious outbound IP* starts automatically and waits for approval.
+7. As `tier1@cybersoc.example`: Automation is readable, Integrations is not in the sidebar and `/integrations` →
+   Access denied.
+
+### Known issues / not in scope
+See [AUTOMATION_AND_INTEGRATIONS.md §7](AUTOMATION_AND_INTEGRATIONS.md#7-not-in-scope-scheduled).
 
 ## Batch 5: Phase 8 (Threat Hunting) + Phase 9 (Detection Engineering)
 

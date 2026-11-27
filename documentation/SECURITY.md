@@ -60,7 +60,7 @@ seconds ago and gets a plain 401 without burning the family; the browser cookie 
 HttpOnly cookie restores the session silently, or the app starts signed out.
 
 ## 3. Authorization model
-- **Roles** (8) bundle **permissions** (20: V2's 13 plus `containment.approve`, `investigations.manage`, `intel.manage`, `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage`); users get permissions only through roles. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
+- **Roles** (8) bundle **permissions** (25: V2's 13 plus `containment.approve`, `investigations.manage`, `intel.manage`, `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage`, `integrations.read`, `integrations.manage`, `playbooks.read`, `playbooks.manage`, `playbooks.run`); users get permissions only through roles. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
 - Permissions travel in the JWT `perms` claim, so authorization needs no database call per request.
   **Trade-off:** a role change takes effect at the user's next refresh (≤ 15 minutes). Disabling a user takes effect
   at the next refresh too: the refresh is refused and the family revoked.
@@ -79,6 +79,9 @@ Append-only `audit_logs` rows for alert operations (`ALERT_ASSIGNED`, `ALERT_REA
 `CAMPAIGN_*` and `INTEL_REPORT_*` (list in [INVESTIGATIONS_AND_THREAT_INTEL.md](INVESTIGATIONS_AND_THREAT_INTEL.md#6-permission-matrix)).
 Batch 5 adds `DETECTION_RULE_*`, `DETECTION_TEST_CASE_*`, `HUNT_*`, `TELEMETRY_SEARCHED` (every ad-hoc query, with its text) and
 `ALERT_RAISED` (alerts from hunts carry the user; alerts from the detection engine have no actor).
+Batch 6 adds `INTEGRATION_*` (configuration, enable/disable, health check, token rotation, and every connector action
+attempt as `INTEGRATION_ACTION_EXECUTED`) and `PLAYBOOK_*` (definitions, run start/end, approvals, cancel, retry).
+Secret values never appear in audit details: only the names of the secrets that changed.
 Long values (request paths, user agents) are cut to their column size so an audit row is never lost; the full path of
 a denied request is kept in `details.path`. Each row carries tenant, actor, IP, user agent and the request
 `traceId`. Readable via `GET /api/v1/audit-logs` (`audit.read`), tenant-scoped.
@@ -87,6 +90,8 @@ a denied request is kept in `details.path`. Each row carries tenant, actor, IP, 
 | Value | Local development | Tests | Production |
 |---|---|---|---|
 | Database password | `POSTGRES_PASSWORD` in git-ignored `infrastructure/docker/.env` (read by Compose and imported by the `local` profile); `DB_PASSWORD` env var overrides | Testcontainers generates its own | `DB_PASSWORD` env var / secret store |
+| Connector secrets key | Optional `CONNECTOR_SECRET_KEY` env var (≥ 32 chars); without it secrets cannot be stored | Dedicated test-only key in `src/test/resources` | `CONNECTOR_SECRET_KEY` env var / secret store |
+| Integration ingest tokens | Created in the UI, shown once; only the SHA-256 is stored | Generated per test | Same |
 | JWT signing key | `JWT_SECRET` environment variable, ≥ 32 random bytes | Dedicated test-only key in `src/test/resources` (never packaged in the jar) | `JWT_SECRET` env var / secret store |
 | Demo user password | `DEMO_USER_PASSWORD` in `.env`; the seed stores only `crypt(…, gen_salt('bf', 12))` | Random per run (`${random.uuid}`) | Not applicable: seeds are never loaded |
 | Test fixture passwords | n/a | Generated per run (`AbstractIntegrationTest.PASSWORD`, login spec) | n/a |
@@ -100,20 +105,28 @@ bound parameters, LIKE wildcards are escaped, and each query is bounded: 4 000 c
 500 rows, and a 5 s statement timeout. Every ad-hoc search is audited. Deploying a rule needs `detections.deploy`
 and a passing test of the exact version being deployed.
 
+### Integrations and automation
+Connector secrets are encrypted with AES-256-GCM (key from `CONNECTOR_SECRET_KEY`, the integration id bound as
+associated data) and are write-only. Ingest tokens are 256-bit random values, shown once, stored as SHA-256 and sent in
+`X-Ingest-Token`; the ingest route accepts no user JWT and maps every record through a validating mapper. Playbook
+approvals are four-eyes (the starter can never approve), templates are substituted but never evaluated, and alert
+triggers fire after commit within an hourly limit per playbook.
+
 ## 6. Simulated components
 | Component | Why simulated | Replaced in |
 |---|---|---|
-| `SimulatedTelemetryGenerator`: inserts a synthetic alert every 20 s (local profile only) | No real SIEM/EDR connectors yet | Phase 11 (Integrations) |
-| All 8 `integrations` rows (`simulated = true`, shown as **SIMULATED** in the UI) | Same | Phase 11 |
+| **Every connector** (catalog of `SIM_*` types; `integrations.simulated`, enforced by a CHECK; URLs restricted to reserved test hosts) and the `SimulatedConnectorRuntime` that feeds the ingestion pipeline (local profile only; replaces the Batch 2/5 generators) | Real connectors need the platform owner's approval | After approval |
+| Playbook **connector actions and notifications** (results start with "SIMULATED"; attempts stored with `simulated = true`) | Same; the workflow (approvals, retries, history) is real | After approval |
 | Containment **execution** (`containment_actions.simulated = true`; result text starts with "SIMULATED") | No EDR/firewall/IdP connector yet; the approval workflow itself is real | Phase 11 |
 | Indicator **enrichment** (providers `SIM-*`; results stored with `simulated = true`, summaries start with "SIMULATED") | No authorised external intelligence feeds yet; scoring and history are real | Phase 11 |
-| **Telemetry** (`SimulatedTelemetryEventGenerator`, seed `R__07`; `telemetry_events.simulated`, enforced by a CHECK) | No authorised log sources yet; the query language, hunts, rules and engine are real | Phase 11 |
+| **Telemetry** (ingested from simulated connectors, seed `R__07`; `telemetry_events.simulated`, enforced by a CHECK) | No authorised log sources yet; the query language, hunts, rules and engine are real | Phase 11 |
 | Demo users and data (`db/seed`, `@cybersoc.example`) | Synthetic demo data, never loaded in `prod` | n/a |
 
 ## 7. Open items (scheduled)
 | Item | Phase |
 |---|---|
-| Detection engine runs on one instance; several replicas need a scheduler lock (e.g. ShedLock) | 15 |
+| Detection engine, playbook retries and the connector runtime run on one instance; several replicas need a scheduler lock (e.g. ShedLock) | 15 |
+| Per-token rate limiting of the ingest endpoint; rotation of `CONNECTOR_SECRET_KEY` | 15 |
 | Rate limiter is in-memory per instance; move to Redis/ingress when running several replicas | 15 |
 | Forgot/reset password, registration, account activation (need e-mail delivery) | 13 |
 | Content-Security-Policy for the SPA (set by Nginx) and HSTS at the TLS terminator | 15 |

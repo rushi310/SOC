@@ -99,8 +99,14 @@ com.cybersoc
 ├── incident/          Incident, IncidentTask, IncidentEvidence, IncidentEvent, ContainmentAction, IncidentService,
 │                      ContainmentService, IncidentJournal (timeline + audit), IncidentQueryRepository, IncidentController
 ├── dashboard/         DashboardController, DashboardService, DashboardQueryRepository (SQL read model), DTOs
-└── integration/
-    └── simulator/     SimulatedTelemetryGenerator (local profile only)
+├── investigation/, intel/                  Batch 4 (see INVESTIGATIONS_AND_THREAT_INTEL.md)
+├── telemetry/, attack/, detection/, hunting/   Batch 5 (see HUNTING_AND_DETECTION.md)
+├── integration/       Integration, IntegrationService, IngestionService, SecretCipher, IntegrationController,
+│   │                  IngestController (X-Ingest-Token), health scheduler
+│   ├── connector/     Connector SPI, ConnectorCatalog, SimulatedConnector(s) (SIMULATED only)
+│   └── simulator/     SimulatedConnectorRuntime (local profile only; feeds the ingestion pipeline)
+└── playbook/          Playbook, PlaybookRun, PlaybookRunStep, PlaybookDefinition (validation, templates),
+                       PlaybookExecutor (steps, approvals, retries), PlaybookService, PlaybookTriggers, PlaybookController
 ```
 
 Modules depend on `common` and `security`, and talk to each other through services (for example `auth` calls
@@ -176,4 +182,8 @@ returning DTO records directly.
 | ADR-29 | Rule definitions are immutable versions; deploy is gated on a passing test of that version | Every alert traces to the exact logic that raised it; rollback is "restore as a new version"; untested logic never goes live |
 | ADR-30 | The detection engine creates alerts only through `AlertService.raise` | One write path for alerts (and their audit rows), whatever produces them |
 | ADR-31 | Hunting depends on detection, investigations and alerts; nothing depends on hunting | No cycles; a hunt's query becomes a rule without translation because both use the same language |
+| ADR-32 | One connector SPI with a server-side catalog; only simulated connectors, enforced by the catalog, a DB CHECK and test-host-only URLs | Configuration can never reach a real system without an explicit, reviewed change |
+| ADR-33 | Connector secrets encrypted at the application layer (AES-GCM, id-bound) and write-only; ingest tokens hashed | A database dump exposes no usable secret; a token is useless after rotation |
+| ADR-34 | The simulators are replaced by a connector runtime that pushes through the real ingestion pipeline | The demo exercises the same mapping, validation, counters and alert path as production pushes |
+| ADR-35 | Playbook triggers listen to `AlertRaisedEvent` after commit; runs snapshot their steps; every attempt is stored | Alerts never depend on automation; history shows exactly what ran, with every retry |
 | ADR-18 | Dev proxy keeps the browser `Host` (`changeOrigin: false`) | With `changeOrigin: true`, Spring saw same-origin POSTs as cross-origin and rejected them (403); mirrors how Nginx forwards `Host` |

@@ -44,6 +44,8 @@ tenants 1───* users *───* roles *───* permissions
 | V7 | `V7__telemetry_and_attack.sql` | `telemetry_events` (synthetic only: `CHECK (simulated)`), `attack_tactics`, `attack_techniques`, `attack_technique_tactics` (MITRE ATT&CK® subset, platform-wide); permissions `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage` |
 | V8 | `V8__detection_engineering.sql` | `detection_rules` (DET-…), `detection_rule_versions` (immutable via trigger), `detection_rule_techniques`, `detection_rule_test_cases`, `detection_rule_tests`, `detection_alerts`, `detection_rule_events` |
 | V9 | `V9__threat_hunting.sql` | `hunts` (HNT-…), `hunt_techniques`, `hunt_runs` (≤ 100-row snapshot), `hunt_alerts`, `hunt_investigations`, `hunt_rules`, `hunt_events` |
+| V10 | `V10__integration_framework.sql` | `integrations` gains connector type, settings, encrypted secrets, hashed ingest token, health and counters (**`CHECK (simulated)`**; categories SIEM/EDR/FIREWALL/IDENTITY/EMAIL/THREAT_INTEL/LOG_SOURCE; existing rows mapped); `integration_health_checks`, `integration_ingest_batches`; permissions `integrations.read`, `integrations.manage` |
+| V11 | `V11__playbooks.sql` | `playbooks` (PBK-…), `playbook_runs` (RUN-…), `playbook_run_steps`, `playbook_step_attempts`; permissions `playbooks.read`, `playbooks.manage`, `playbooks.run` |
 
 | Seed (local/test only) | Contents |
 |---|---|
@@ -56,6 +58,10 @@ tenants 1───* users *───* roles *───* permissions
 | `R__07_demo_telemetry.sql` | ~3,000 synthetic events over 14 days with planted beaconing, encoded PowerShell, password sprays, rundll32 from temp, an LSASS dump and a large upload |
 | `R__08_demo_detection_rules.sql` | Six rules in every lifecycle state, with versions, ATT&CK mapping, test cases, test runs and timelines |
 | `R__09_demo_hunts.sql` | Five hunts (active and concluded) with runs whose snapshots come from the seeded telemetry; links to the Batch 4 investigation and to promoted rules |
+| `R__10_demo_integrations.sql` | Simulated settings for the eight connectors (one in OUTAGE, one TRANSIENT), a threat-intelligence connector, an hour of health history; no secret is seeded |
+| `R__11_demo_playbooks.sql` | Three playbooks (alert-triggered, manual, draft) and three runs: succeeded after a retried transient failure, waiting for approval, failed |
+
+`R__03` now inserts the connectors in the V10 shape (on existing databases its guard skips it).
 
 ## Tables
 
@@ -142,6 +148,17 @@ row whose parent belongs to another tenant.
 | `hunt_runs` | query as run, window, `match_count`, `aggregated`, `truncated`, `results` JSONB | ≤ 100 snapshot rows; from < to |
 | `hunt_alerts`, `hunt_investigations`, `hunt_rules`, `hunt_techniques` | association rows | composite tenant FKs; `event_id` only for RAISED alerts |
 | `detection_rule_events`, `hunt_events` | timeline | append-only |
+
+### Integrations (V10) and playbooks (V11)
+| Table | Key columns | Constraints / indexes |
+|---|---|---|
+| `integrations` (extended) | `connector_type`, `config` JSONB, `secret_ciphertext` (AES-GCM, `v1:`), `secret_fields`, `ingest_token_hash` (SHA-256), `ingest_token_hint`, `enabled`, `health_*`, `consecutive_failures`, `events_ingested`, `alerts_ingested`, `version` | **`CHECK (simulated)`**; type `^SIM_`; disabled ⇒ status DISABLED; unique token hash; `(tenant_id, id)` unique |
+| `integration_health_checks` | `status`, `latency_ms`, `message`, `simulated`, `checked_by` (NULL = scheduled) | index `(integration_id, checked_at)` |
+| `integration_ingest_batches` | `channel` PUSH/PULL, `received`, `events_stored`, `alerts_raised`, `rejected`, `errors` JSONB (≤ 20) | stored + raised + rejected = received |
+| `playbooks` | `reference` (PBK-…), `status`, `trigger_type`, `trigger_conditions` JSONB, `steps` JSONB (≤ 20), `max_runs_per_hour`, `version` | name unique per tenant; ACTIVE ⇒ ≥ 1 step |
+| `playbook_runs` | `reference` (RUN-…), `status`, `trigger_type`, `alert_id`, `context` and `steps` (snapshots), `started_by`, `error` | finished ⇔ `finished_at`; ALERT runs have an alert and no starter |
+| `playbook_run_steps` | `status`, `attempts`/`max_attempts` (≤ 5), `next_attempt_at`, `output`, `error`, `decided_by`, `decision_note` | RETRY_WAIT ⇔ `next_attempt_at`; deciders only on APPROVAL steps |
+| `playbook_step_attempts` | `attempt_no`, `success`, `retryable`, `message`, `simulated`, timing | unique per step and number; append-only |
 
 ## Dashboard metric definitions
 | Metric | Definition (tenant-scoped, UTC) |

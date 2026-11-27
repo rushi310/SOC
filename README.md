@@ -55,6 +55,10 @@ $env:JWT_SECRET = [Convert]::ToBase64String($b)                     # PowerShell
 A new `JWT_SECRET` only signs everyone out. Missing or empty values stop Compose and the API at startup
 with an error naming the variable.
 
+Optional: `CONNECTOR_SECRET_KEY` (at least 32 characters, environment variable like `JWT_SECRET`) encrypts the
+secrets of integrations. Without it everything works, but connector secrets (API keys) cannot be saved. Every
+connector is SIMULATED and never contacts a real system.
+
 **1. Database**
 ```bash
 cd infrastructure/docker

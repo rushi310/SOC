@@ -109,7 +109,7 @@ Full contracts, lifecycle, scoring rules and the permission matrix:
 | `/intel/reports` | `GET` · `POST` · `GET|PATCH /{id}` · `POST /{id}/publish` · `GET|POST /{id}/indicators` · `DELETE /{id}/indicators/{indicatorId}` |
 | `/intel/providers` | `GET` enrichment providers (all SIMULATED) |
 
-**Concurrency:** state-changing alert, incident, investigation, intel, rule and hunt requests carry the `version` the client last read. A stale version
+**Concurrency:** state-changing alert, incident, investigation, intel, rule, hunt, integration and playbook requests carry the `version` the client last read. A stale version
 returns `409 CONCURRENT_MODIFICATION` instead of overwriting a colleague's change.
 
 ## Threat hunting and detection engineering (Batch 5)
@@ -124,6 +124,18 @@ Full contracts, query language, rule lifecycle and the permission matrix:
 | `/detections/rules` | `GET` search · `POST` · `GET|PATCH /{id}` · `GET|POST /{id}/versions` · `POST /{id}/restore` · `GET|POST /{id}/test-cases` · `DELETE /{id}/test-cases/{caseId}` · `GET|POST /{id}/tests` · `POST /{id}/deploy|disable|enable|deprecate` · `GET /{id}/alerts|timeline` |
 | `/detections/coverage` | `GET` ATT&CK coverage of the tenant's rules |
 | `/hunting` | `GET /dashboard` · `GET|POST /hunts` · `GET|PATCH /hunts/{id}` · `POST /hunts/{id}/conclude|reopen|promote` · `GET|POST /hunts/{id}/runs` · `GET /hunts/{id}/runs/{runId}` · `GET|POST /hunts/{id}/alerts` · `POST /hunts/{id}/alerts/link` · `DELETE /hunts/{id}/alerts/{alertId}` · `GET|POST /hunts/{id}/investigations` · `POST /hunts/{id}/investigations/link` · `DELETE /hunts/{id}/investigations/{investigationId}` · `GET /hunts/{id}/rules|timeline` |
+
+## Integrations and playbooks (Batch 6)
+
+Full contracts, connector catalog, playbook model and the permission matrix:
+[AUTOMATION_AND_INTEGRATIONS.md](AUTOMATION_AND_INTEGRATIONS.md#5-api).
+
+| Resource | Endpoints |
+|---|---|
+| `/integrations` | `GET /catalog` · `GET` · `POST` · `GET|PATCH /{id}` (secrets write-only) · `POST /{id}/enable|disable` · `GET|POST /{id}/health-checks` · `GET /{id}/ingestion` · `POST /{id}/ingest-token` (shown once) · `GET /actions` |
+| `/ingest/events` | `POST` with `X-Ingest-Token` (machine-to-machine, no JWT); ≤ 500 records; `202` with stored/raised/rejected counts and reasons |
+| `/playbooks` | `GET` · `POST` · `GET|PATCH /{id}` · `POST /{id}/activate|disable` · `POST /{id}/runs` |
+| `/playbook-runs` | `GET` (`playbookId`, `alertId`, `status`) · `GET /{id}` · `POST /{id}/steps/{stepId}/approve|reject` · `POST /{id}/cancel|retry` |
 
 ## System
 | Method | Path | Auth | Description |
