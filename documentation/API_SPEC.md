@@ -109,8 +109,21 @@ Full contracts, lifecycle, scoring rules and the permission matrix:
 | `/intel/reports` | `GET` · `POST` · `GET|PATCH /{id}` · `POST /{id}/publish` · `GET|POST /{id}/indicators` · `DELETE /{id}/indicators/{indicatorId}` |
 | `/intel/providers` | `GET` enrichment providers (all SIMULATED) |
 
-**Concurrency:** state-changing alert, incident, investigation and intel requests carry the `version` the client last read. A stale version
+**Concurrency:** state-changing alert, incident, investigation, intel, rule and hunt requests carry the `version` the client last read. A stale version
 returns `409 CONCURRENT_MODIFICATION` instead of overwriting a colleague's change.
+
+## Threat hunting and detection engineering (Batch 5)
+
+Full contracts, query language, rule lifecycle and the permission matrix:
+[HUNTING_AND_DETECTION.md](HUNTING_AND_DETECTION.md#7-api).
+
+| Resource | Endpoints |
+|---|---|
+| `/telemetry` | `GET /fields` · `POST /validate` (errors with position) · `POST /search` (audited; ≤ 31 days, ≤ 500 rows) · `GET /events/{id}` |
+| `/attack/matrix` | `GET` tactics with techniques and sub-techniques |
+| `/detections/rules` | `GET` search · `POST` · `GET|PATCH /{id}` · `GET|POST /{id}/versions` · `POST /{id}/restore` · `GET|POST /{id}/test-cases` · `DELETE /{id}/test-cases/{caseId}` · `GET|POST /{id}/tests` · `POST /{id}/deploy|disable|enable|deprecate` · `GET /{id}/alerts|timeline` |
+| `/detections/coverage` | `GET` ATT&CK coverage of the tenant's rules |
+| `/hunting` | `GET /dashboard` · `GET|POST /hunts` · `GET|PATCH /hunts/{id}` · `POST /hunts/{id}/conclude|reopen|promote` · `GET|POST /hunts/{id}/runs` · `GET /hunts/{id}/runs/{runId}` · `GET|POST /hunts/{id}/alerts` · `POST /hunts/{id}/alerts/link` · `DELETE /hunts/{id}/alerts/{alertId}` · `GET|POST /hunts/{id}/investigations` · `POST /hunts/{id}/investigations/link` · `DELETE /hunts/{id}/investigations/{investigationId}` · `GET /hunts/{id}/rules|timeline` |
 
 ## System
 | Method | Path | Auth | Description |

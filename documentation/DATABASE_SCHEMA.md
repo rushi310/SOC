@@ -41,6 +41,9 @@ tenants 1───* users *───* roles *───* permissions
 | V5 | `V5__investigation_workspace.sql` | `investigations` (INV-…), links to alerts and incidents, `investigation_observables`, `investigation_relationships` (both ends in the same investigation), `investigation_evidence`, `investigation_notes`, `investigation_events`; permission `investigations.manage` |
 | V6 | `V6__threat_intelligence.sql` | `threat_actors`, `campaigns`, `indicators`, `indicator_enrichments`, `indicator_alerts`, `investigation_indicators`, `intel_reports` (TIR-…), `intel_report_indicators`; IP indexes on `alerts` for sightings; permission `intel.manage` |
 | V4 | `V4__alert_operations_and_incident_management.sql` | Alert disposition/resolution/incident link, `alert_events`; incident classification/ownership/resolution, `incident_tasks`, `incident_evidence`, `incident_events`, `containment_actions`; composite tenant FKs; permission `containment.approve`; backfill of existing closed rows |
+| V7 | `V7__telemetry_and_attack.sql` | `telemetry_events` (synthetic only: `CHECK (simulated)`), `attack_tactics`, `attack_techniques`, `attack_technique_tactics` (MITRE ATT&CK® subset, platform-wide); permissions `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage` |
+| V8 | `V8__detection_engineering.sql` | `detection_rules` (DET-…), `detection_rule_versions` (immutable via trigger), `detection_rule_techniques`, `detection_rule_test_cases`, `detection_rule_tests`, `detection_alerts`, `detection_rule_events` |
+| V9 | `V9__threat_hunting.sql` | `hunts` (HNT-…), `hunt_techniques`, `hunt_runs` (≤ 100-row snapshot), `hunt_alerts`, `hunt_investigations`, `hunt_rules`, `hunt_events` |
 
 | Seed (local/test only) | Contents |
 |---|---|
@@ -50,6 +53,9 @@ tenants 1───* users *───* roles *───* permissions
 | `R__04_demo_incident_workspace.sql` | Links escalated alerts to open incidents; two tasks and timeline entries per open incident |
 | `R__05_demo_investigations.sql` | Three investigations (active, open, concluded benign) with links, observables, relationships, evidence, notes |
 | `R__06_demo_threat_intel.sql` | Two fictional actors, two campaigns, seven indicators (documentation IPs/domains only), a published and a draft report |
+| `R__07_demo_telemetry.sql` | ~3,000 synthetic events over 14 days with planted beaconing, encoded PowerShell, password sprays, rundll32 from temp, an LSASS dump and a large upload |
+| `R__08_demo_detection_rules.sql` | Six rules in every lifecycle state, with versions, ATT&CK mapping, test cases, test runs and timelines |
+| `R__09_demo_hunts.sql` | Five hunts (active and concluded) with runs whose snapshots come from the seeded telemetry; links to the Batch 4 investigation and to promoted rules |
 
 ## Tables
 
@@ -122,6 +128,20 @@ row whose parent belongs to another tenant.
 | `indicator_enrichments` | `provider`, `verdict`, `score`, `summary`, `details` JSONB, **`simulated`** | append-only history |
 | `indicator_alerts`, `intel_report_indicators` | association rows | composite tenant FKs |
 | `intel_reports` | `reference` (TIR-…), `title`, `summary`, `body`, `tlp`, `status`, `published_at` | PUBLISHED ⇔ published_at, and needs summary + body |
+
+### Telemetry (V7), detection engineering (V8) and threat hunting (V9)
+| Table | Key columns | Constraints / indexes |
+|---|---|---|
+| `telemetry_events` | `occurred_at`, `event_type`, `sensor`, host/user, IPs (INET), port, bytes, process/command line/parent, file, DNS, sign-in outcome/method, **`simulated`** | `CHECK (simulated)`; type/action/outcome/port checks; `(tenant_id, occurred_at)` and `(tenant_id, event_type, occurred_at)` indexes |
+| `attack_tactics`, `attack_techniques`, `attack_technique_tactics` | ATT&CK ids and names; sub-technique → parent | id formats checked; a sub-technique's parent is its technique |
+| `detection_rules` | `reference` (DET-…), `name`, `status`, `latest_version`, `deployed_version`, `deployed_by/at`, `last_evaluated_at`, `version` | name unique per tenant (case-insensitive); ACTIVE/DISABLED ⇒ deployed; DRAFT ⇒ never deployed; deployed ≤ latest |
+| `detection_rule_versions` | `version_no`, `query`, `group_by` JSONB, `threshold`, `window_minutes`, `severity`, `change_note` | `UNIQUE (rule_id, version_no)`; **UPDATE/DELETE refused by trigger** |
+| `detection_rule_test_cases`, `detection_rule_tests` | event JSON + expectation; per-run cases, backtest window/matches/alerts/samples | a run only passes with ≥ 1 case and all passing (CHECK) |
+| `detection_alerts` | `alert_id`, `rule_id`, `version_no`, `group_key`, counts, window | index `(rule_id, group_key, created_at)` for suppression |
+| `hunts` | `reference` (HNT-…), `title`, `hypothesis`, `query`, `status`, `outcome`, `conclusion`, `last_run_at`, `version` | **CONCLUDED ⇔ outcome + conclusion + concluded_at** |
+| `hunt_runs` | query as run, window, `match_count`, `aggregated`, `truncated`, `results` JSONB | ≤ 100 snapshot rows; from < to |
+| `hunt_alerts`, `hunt_investigations`, `hunt_rules`, `hunt_techniques` | association rows | composite tenant FKs; `event_id` only for RAISED alerts |
+| `detection_rule_events`, `hunt_events` | timeline | append-only |
 
 ## Dashboard metric definitions
 | Metric | Definition (tenant-scoped, UTC) |

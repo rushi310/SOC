@@ -8,9 +8,9 @@ updated docs, a completion report and a stop for review.
 | 1 | 0 + 1 (+1.1) | Audit, architecture, foundation; monorepo migration, Bootstrap removal | ✅ Approved |
 | 2 | 2 + 3 | Authentication & RBAC; dashboard backend integration | ✅ Approved, committed |
 | 3 | 4 + 5 | Alert Operations (server-side queue, details, assignment, status workflow, escalation); Incident Management (lifecycle, tasks, evidence, containment approval) | ✅ Approved, committed |
-| 4 | 6 + 7 | Investigation Workspace (links, observables, relationships, evidence, notes, verdicts); Threat Intelligence (IOCs, scoring, simulated enrichment, actors, campaigns, reports) | ✅ Done (awaiting review) |
-| 5 | 8 + 9 | Threat Hunting; Detection Engineering | Next |
-| 6 | 10 + 11 | Automation & Playbooks; Integrations (replaces the simulated telemetry generator) | |
+| 4 | 6 + 7 | Investigation Workspace (links, observables, relationships, evidence, notes, verdicts); Threat Intelligence (IOCs, scoring, simulated enrichment, actors, campaigns, reports) | ✅ Approved, committed |
+| 5 | 8 + 9 | Threat Hunting (saved hunts, runs with snapshots, findings → alerts/investigations/rules, dashboard); Detection Engineering (versioned rules, tests and backtests, deploy gate, engine, ATT&CK coverage) | ✅ Done (awaiting review) |
+| 6 | 10 + 11 | Automation & Playbooks; Integrations (replaces the simulated telemetry generator) | Next |
 | 7 | 12 + 13 | Assets & Exposure; Reports & Administration (incl. password reset, user/role admin, audit UI) | |
 | 8 | 14 + 15 | Testing & security hardening; Docker, CI/CD, Kubernetes, AWS, monitoring | |
 | 9 | 16 | Documentation & portfolio | |
@@ -125,6 +125,45 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 | Demo data ages: "last 24 h" KPIs rely on the simulator once seed data is older than a day | `docker compose down -v` re-seeds fresh data |
 
 ---
+
+## Batch 5: Phase 8 (Threat Hunting) + Phase 9 (Detection Engineering)
+
+Design (modules, data model, query language, rule lifecycle, engine, permission matrix, API, Angular structure):
+[HUNTING_AND_DETECTION.md](HUNTING_AND_DETECTION.md).
+
+### Delivered
+| Area | What |
+|---|---|
+| Schema | V7: synthetic `telemetry_events` (only simulated rows accepted), MITRE ATT&CK® subset (14 tactics, 82 techniques), permissions `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage`; V8: rules, immutable versions (trigger), techniques, test cases, test runs, engine alerts, timeline; V9: hunts, runs with snapshots, links to alerts/investigations/rules, timeline |
+| Query language | Whitelisted fields, typed values, parameterised SQL, size/time/row limits, statement timeout, errors with positions; the same semantics in SQL and in memory (rule test cases) |
+| Detection API | Search, create, details/ATT&CK mapping, versions and restore, test cases, test runs with backtest, deploy (gated on a passing test of the latest version), disable/enable/deprecate, raised alerts, timeline, coverage |
+| Detection engine | Every 60 s (local): deployed versions over their window, one alert per group over the threshold, suppression within the window, flood guard; alerts through `AlertService.raise` |
+| Hunting API | Search, create, update, run (snapshot), conclude/reopen, raise an alert from an event, link alerts and investigations, open an investigation, promote to a draft rule, dashboard, timeline, audited ad-hoc search |
+| Telemetry | SIMULATED event generator (local profile) with occasional suspicious patterns and 30-day purge; 14-day seed with planted activity matching the Batch 4 story |
+| Angular | Shared query editor, results view and technique picker; Detection Engineering (rules, workspace, coverage matrix) and Threat Hunting (dashboard, hunts, workspace, query console); placeholders removed; sidebar entries |
+| Audit | Every rule and hunt change, every ad-hoc search and every raised alert writes an audit row in the same transaction |
+
+### Batch 5 verification (browser)
+1. Start everything as in the README; the first start applies V7–V9 and the `R__07`–`R__09` seeds. Within a minute
+   the engine raises an alert from the seeded beaconing (rule *DNS lookup of a known C2 domain*).
+2. Sign in as `detection@cybersoc.example` → **Detection Engineering**: six rules in every state. Open *Rundll32
+   loading a DLL from a temp folder*: no deploy button, "not been tested yet". **Tests**: add a case
+   (`event.type = process`, `process.name = rundll32.exe`, `process.command_line = …\Temp\a.dll`) → **Run test** →
+   Passed, with a backtest → **Deploy version 1** appears.
+3. **Definition → Edit as version 2**: type `host.nam = x` → the editor marks the unknown field. Fix it and save:
+   "v2 not deployed" until version 2 is tested and deployed.
+4. Open *LSASS memory dump* (tested draft) → **Deploy version 1** → Active. **ATT&CK coverage**: covered and planned
+   cells; a cell opens the rules for that technique.
+5. Sign in as `hunter@cybersoc.example` → **Threat Hunting**: dashboard tiles, SIMULATED telemetry chart, "no active
+   detection" gaps. Open *Office applications spawning PowerShell* → **Run hunt** → **Raise alert** on an event → the
+   alert appears under **Findings**. **Open investigation** and **Promote to rule** link to the new INV/DET records.
+6. **Query console**: `event.type = authentication and auth.outcome = failure | count by source.ip` (last 30 days)
+   → 203.0.113.77 on top → **Save as hunt**.
+7. Sign in as `tier2@cybersoc.example`: hunts and rules are readable, no create buttons. As `tier1@…`:
+   `/threat-hunting` → Access denied; neither section is in the sidebar.
+
+### Known issues / not in scope
+See [HUNTING_AND_DETECTION.md §9](HUNTING_AND_DETECTION.md#9-not-in-scope-scheduled).
 
 ## Batch 4: Phase 6 (Investigation Workspace) + Phase 7 (Threat Intelligence)
 

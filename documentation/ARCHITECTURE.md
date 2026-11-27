@@ -172,4 +172,8 @@ returning DTO records directly.
 | ADR-25 | Enrichment behind an `EnrichmentProvider` interface, simulated providers only | Scoring, history and UI are real today; authorised feeds plug in later without touching callers |
 | ADR-26 | Analyst scores are pinned; enrichment never overwrites them | A human assessment outranks automated feeds until the analyst releases it |
 | ADR-27 | Investigations depend on the intel module, never the reverse | No cycle: investigations call `IndicatorService` to link/promote; intel only reads the link table for display |
+| ADR-28 | A small whitelisted query language instead of raw SQL or an external engine | Hunters and rules get expressive filters; users can never shape the SQL; one parser serves hunts, rules, validation and test cases |
+| ADR-29 | Rule definitions are immutable versions; deploy is gated on a passing test of that version | Every alert traces to the exact logic that raised it; rollback is "restore as a new version"; untested logic never goes live |
+| ADR-30 | The detection engine creates alerts only through `AlertService.raise` | One write path for alerts (and their audit rows), whatever produces them |
+| ADR-31 | Hunting depends on detection, investigations and alerts; nothing depends on hunting | No cycles; a hunt's query becomes a rule without translation because both use the same language |
 | ADR-18 | Dev proxy keeps the browser `Host` (`changeOrigin: false`) | With `changeOrigin: true`, Spring saw same-origin POSTs as cross-origin and rejected them (403); mirrors how Nginx forwards `Host` |

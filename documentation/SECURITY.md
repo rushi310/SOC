@@ -60,7 +60,7 @@ seconds ago and gets a plain 401 without burning the family; the browser cookie 
 HttpOnly cookie restores the session silently, or the app starts signed out.
 
 ## 3. Authorization model
-- **Roles** (8) bundle **permissions** (16: V2's 13 plus `containment.approve`, `investigations.manage`, `intel.manage`); users get permissions only through roles. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
+- **Roles** (8) bundle **permissions** (20: V2's 13 plus `containment.approve`, `investigations.manage`, `intel.manage`, `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage`); users get permissions only through roles. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
 - Permissions travel in the JWT `perms` claim, so authorization needs no database call per request.
   **Trade-off:** a role change takes effect at the user's next refresh (≤ 15 minutes). Disabling a user takes effect
   at the next refresh too: the refresh is refused and the family revoked.
@@ -77,6 +77,8 @@ Append-only `audit_logs` rows for alert operations (`ALERT_ASSIGNED`, `ALERT_REA
 `_EXECUTED`, `_CANCELLED`), each written in the same transaction as the change, and for: `AUTH_LOGIN` (success/failure + reason), `AUTH_ACCOUNT_LOCKED`, `AUTH_LOGOUT`,
 `AUTH_REFRESH_TOKEN_REUSE`, `AUTHZ_ACCESS_DENIED`. Batch 4 adds `INVESTIGATION_*`, `INDICATOR_*`, `THREAT_ACTOR_*`,
 `CAMPAIGN_*` and `INTEL_REPORT_*` (list in [INVESTIGATIONS_AND_THREAT_INTEL.md](INVESTIGATIONS_AND_THREAT_INTEL.md#6-permission-matrix)).
+Batch 5 adds `DETECTION_RULE_*`, `DETECTION_TEST_CASE_*`, `HUNT_*`, `TELEMETRY_SEARCHED` (every ad-hoc query, with its text) and
+`ALERT_RAISED` (alerts from hunts carry the user; alerts from the detection engine have no actor).
 Long values (request paths, user agents) are cut to their column size so an audit row is never lost; the full path of
 a denied request is kept in `details.path`. Each row carries tenant, actor, IP, user agent and the request
 `traceId`. Readable via `GET /api/v1/audit-logs` (`audit.read`), tenant-scoped.
@@ -92,6 +94,12 @@ a denied request is kept in `details.path`. Each row carries tenant, actor, IP, 
 `.env.example` holds placeholders only. Both `.env` paths are in `.gitignore`. Before each commit the working tree
 is scanned for keys, tokens, password assignments and BCrypt hashes.
 
+### Telemetry queries
+Hunts, rules and the console use one query language. Field names map to columns through a whitelist, values are
+bound parameters, LIKE wildcards are escaped, and each query is bounded: 4 000 characters, 50 conditions, 31 days,
+500 rows, and a 5 s statement timeout. Every ad-hoc search is audited. Deploying a rule needs `detections.deploy`
+and a passing test of the exact version being deployed.
+
 ## 6. Simulated components
 | Component | Why simulated | Replaced in |
 |---|---|---|
@@ -99,11 +107,13 @@ is scanned for keys, tokens, password assignments and BCrypt hashes.
 | All 8 `integrations` rows (`simulated = true`, shown as **SIMULATED** in the UI) | Same | Phase 11 |
 | Containment **execution** (`containment_actions.simulated = true`; result text starts with "SIMULATED") | No EDR/firewall/IdP connector yet; the approval workflow itself is real | Phase 11 |
 | Indicator **enrichment** (providers `SIM-*`; results stored with `simulated = true`, summaries start with "SIMULATED") | No authorised external intelligence feeds yet; scoring and history are real | Phase 11 |
+| **Telemetry** (`SimulatedTelemetryEventGenerator`, seed `R__07`; `telemetry_events.simulated`, enforced by a CHECK) | No authorised log sources yet; the query language, hunts, rules and engine are real | Phase 11 |
 | Demo users and data (`db/seed`, `@cybersoc.example`) | Synthetic demo data, never loaded in `prod` | n/a |
 
 ## 7. Open items (scheduled)
 | Item | Phase |
 |---|---|
+| Detection engine runs on one instance; several replicas need a scheduler lock (e.g. ShedLock) | 15 |
 | Rate limiter is in-memory per instance; move to Redis/ingress when running several replicas | 15 |
 | Forgot/reset password, registration, account activation (need e-mail delivery) | 13 |
 | Content-Security-Policy for the SPA (set by Nginx) and HSTS at the TLS terminator | 15 |
