@@ -1,16 +1,26 @@
-<div class="severity-card">
-    <div class="severity-header">
+<div class="cs-card severity-card">
+    <div class="cs-card-header">
         <div>
             <h3>Severity Distribution</h3>
             <p>Alerts grouped by severity level</p>
         </div>
-        <span class="period-label">last 24 hours</span>
+        <span class="cs-chip">Last 24 hours</span>
     </div>
-    <div class="chart-wrapper">
-        <canvas baseChart [type]="'doughnut'" [data]="doughnutChartData" [options]="doughnutChartOptions"></canvas>
-    </div>
-    <div class="severity-summary">
-        <span>Total security alerts</span>
-        <strong>288</strong>
-    </div>
+    <ng-container *ngIf="state$ | async as state">
+        <app-state-message *ngIf="state.status === 'loading'" type="loading"></app-state-message>
+        <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="retry()"></app-state-message>
+        <ng-container *ngIf="state.status === 'ready'">
+            <app-state-message *ngIf="state.data.total === 0" type="empty" message="No alerts in the last 24 hours."></app-state-message>
+            <ng-container *ngIf="state.data.total > 0">
+                <div class="chart-wrapper">
+                    <canvas baseChart [type]="'doughnut'" [data]="state.data.chart" [options]="doughnutChartOptions"
+                            aria-label="Severity distribution chart" role="img"></canvas>
+                </div>
+                <div class="severity-summary">
+                    <span>Total security alerts</span>
+                    <strong>{{ state.data.total | number }}</strong>
+                </div>
+            </ng-container>
+        </ng-container>
+    </ng-container>
 </div>

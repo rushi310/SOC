@@ -1,21 +1,75 @@
-<div class="metrics-grid">
-    <mat-card class="metric-card" *ngFor="let metric of metrics" [ngClass]="metric.color">
-        <div class="metric-header">
-            <span class="metric-title">{{metric.title}}</span>
-            <div class="metric-icon">
-                <mat-icon>{{metric.icon}}</mat-icon>
+<ng-container *ngIf="state$ | async as state">
+    <div class="cs-card" *ngIf="state.status === 'loading'">
+        <app-state-message type="loading" message="Loading security metrics..."></app-state-message>
+    </div>
+
+    <div class="cs-card" *ngIf="state.status === 'error'">
+        <app-state-message type="error" [message]="state.error.message" (retry)="retry()"></app-state-message>
+    </div>
+
+    <ng-container *ngIf="state.status === 'ready'">
+        <div class="metrics-grid">
+            <mat-card class="metric-card cyan">
+                <div class="metric-header">
+                    <span class="metric-title">Total Alerts</span>
+                    <div class="metric-icon"><mat-icon>notifications_active</mat-icon></div>
+                </div>
+                <div class="metric-value">{{ state.data.totalAlerts.value | number }}</div>
+                <div class="metric-footer">
+                    <span class="metric-change" [ngClass]="trend(state.data.totalAlerts)">{{ changeLabel(state.data.totalAlerts) }}</span>
+                    <span class="metric-description">vs previous 24 hours</span>
+                </div>
+            </mat-card>
+
+            <mat-card class="metric-card red">
+                <div class="metric-header">
+                    <span class="metric-title">Critical Alerts</span>
+                    <div class="metric-icon"><mat-icon>warning</mat-icon></div>
+                </div>
+                <div class="metric-value">{{ state.data.criticalAlerts.value | number }}</div>
+                <div class="metric-footer">
+                    <span class="metric-change" [ngClass]="trend(state.data.criticalAlerts)">{{ changeLabel(state.data.criticalAlerts) }}</span>
+                    <span class="metric-description">vs previous 24 hours</span>
+                </div>
+            </mat-card>
+
+            <mat-card class="metric-card orange">
+                <div class="metric-header">
+                    <span class="metric-title">Open Incidents</span>
+                    <div class="metric-icon"><mat-icon>crisis_alert</mat-icon></div>
+                </div>
+                <div class="metric-value">{{ state.data.openIncidents | number }}</div>
+                <div class="metric-footer">
+                    <span class="metric-change up">+{{ state.data.incidentsOpenedLast24h }}</span>
+                    <span class="metric-description">opened in the last 24 hours</span>
+                </div>
+            </mat-card>
+
+            <mat-card class="metric-card green">
+                <div class="metric-header">
+                    <span class="metric-title">Monitored Assets</span>
+                    <div class="metric-icon"><mat-icon>devices</mat-icon></div>
+                </div>
+                <div class="metric-value">{{ state.data.monitoredAssets | number }}</div>
+                <div class="metric-footer">
+                    <span class="metric-description">Active endpoints, servers and cloud assets</span>
+                </div>
+            </mat-card>
+        </div>
+
+        <div class="response-grid">
+            <div class="response-metric">
+                <span class="label">MTTD <small>mean time to detect · 30 days</small></span>
+                <strong>{{ state.data.mttdMinutes | minutesDuration }}</strong>
+            </div>
+            <div class="response-metric">
+                <span class="label">MTTR <small>mean time to resolve · 30 days</small></span>
+                <strong>{{ state.data.mttrMinutes | minutesDuration }}</strong>
+            </div>
+            <div class="response-metric">
+                <span class="label">SLA compliance <small>incidents resolved on time · 30 days</small></span>
+                <strong>{{ state.data.slaCompliancePercent === null ? '—' : (state.data.slaCompliancePercent | number: '1.0-1') + '%' }}</strong>
             </div>
         </div>
-        <div class="metric-value">
-{{metric.value}}
-        </div>
-        <div class="metric-footer">
-            <span class="metric-change" [ngClass]="metric.trend">
-{{metric.change}}
-            </span>
-            <span class="metric-description">
-                {{metric.description}}
-            </span>
-        </div>
-    </mat-card>
-</div>
+    </ng-container>
+</ng-container>

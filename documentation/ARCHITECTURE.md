@@ -68,6 +68,10 @@ HttpOnly refresh cookie before the first navigation. Full design: [SECURITY.md](
 **Routing:** `/login` (lazy `AuthModule`) is public. Everything else sits under `MainLayoutComponent` with
 `AuthGuard`; each feature route declares `data.permissions` (checked by `PermissionGuard`) and `data.breadcrumb`.
 
+**Data-driven widgets:** each widget derives `state$: Observable<LoadState<T>>` (`loading | ready | error`) from
+`DashboardService.refresh$` with `switchMap`, rendered via `async` pipe and `OnPush`: no manual subscriptions,
+no leaks, and the Refresh button reloads everything.
+
 **Theming:** design tokens live as CSS custom properties in `src/styles.scss` (`--cs-bg`, `--cs-surface`,
 `--cs-accent`, severity colours). Angular Material uses a custom dark theme built from the same palette.
 There is no CSS framework besides Angular Material: Bootstrap was removed, and the few global base rules
@@ -79,7 +83,7 @@ explicitly in the "Base" section of `styles.scss`.
 ```
 com.cybersoc
 ├── CybersocApiApplication
-├── config/            OpenAPI (bearer scheme), Clock, RequiredConfigurationCheck (fail-fast secrets)
+├── config/            OpenAPI (bearer scheme), Clock + scheduling, RequiredConfigurationCheck (fail-fast secrets)
 ├── security/          SecurityConfig (filter chain, CSRF, CORS), JwtConfig, SecurityProperties,
 │                      CurrentUser(Provider), Permissions, LoginRateLimiter, 401/403 Problem handlers
 ├── common/
@@ -90,11 +94,18 @@ com.cybersoc
 ├── auth/              AuthController, AuthService, TokenService, RefreshSession(+Repository), RefreshCookies, dto/
 ├── user/              User entity, UserRepository
 ├── accesscontrol/     Role, Permission entities
-└── audit/             AuditLog, AuditService, AuditLogController
+├── audit/             AuditLog, AuditService, AuditLogController
+├── dashboard/         DashboardController, DashboardService, DashboardQueryRepository (SQL read model), DTOs
+└── integration/
+    └── simulator/     SimulatedTelemetryGenerator (local profile only)
 ```
 
 Modules depend on `common` and `security`, and talk to each other through services (for example `auth` calls
 `AuditService`), never through another module's repository.
+
+**Read vs write models:** write paths (users, sessions, audit) use JPA entities. The dashboard is a read model:
+aggregate SQL (`FILTER`, `generate_series` zero-filling) through `NamedParameterJdbcTemplate` with bound parameters,
+returning DTO records directly.
 
 ### API conventions
 - Base path `/api/v1/`. Plural nouns (`/alerts`, `/incidents`). Actions as sub-resources (`POST /alerts/{id}/escalate`).
@@ -115,8 +126,8 @@ Modules depend on `common` and `security`, and talk to each other through servic
 ### Configuration and secrets
 | Profile | Activated by | DB credentials | Seed data | Swagger |
 |---|---|---|---|---|
-| `local` | default | no defaults: git-ignored `infrastructure/docker/.env` (imported) or env vars; `JWT_SECRET` env var; non-Secure cookie (http) | yes (`db/seed`) | on |
-| `test` | `@ActiveProfiles("test")` | Testcontainers; test JWT secret; Secure cookie asserted | yes | on |
+| `local` | default | no defaults: git-ignored `infrastructure/docker/.env` (imported) or env vars; `JWT_SECRET` env var; non-Secure cookie (http) | yes (`db/seed`) + simulator | on |
+| `test` | `@ActiveProfiles("test")` | Testcontainers; test JWT secret; Secure cookie asserted | yes, simulator off | on |
 | `prod` | `SPRING_PROFILES_ACTIVE=prod` | **env vars only** (`DB_*`, `JWT_SECRET`), no defaults (fails fast) | no | off |
 
 ### Database
@@ -146,4 +157,7 @@ Modules depend on `common` and `security`, and talk to each other through servic
 | ADR-12 | Access token in memory + rotating refresh token in HttpOnly cookie | XSS cannot read a long-lived credential; reload restores the session silently; rotation + reuse detection limits a stolen refresh token |
 | ADR-13 | CSRF enforced only on cookie-authenticated endpoints | Bearer-header endpoints are not CSRF-able; keeps the API simple for non-browser clients |
 | ADR-14 | Permissions embedded in the JWT | No DB lookup per request; trade-off: role changes apply within 15 min |
+| ADR-15 | Dashboard as an SQL read model | Aggregations are clearer and faster in SQL than in JPA; still tenant-scoped and parameterised |
+| ADR-16 | Live feed by polling with a `since` cursor (10 s), not SSE/WebSocket | `EventSource` cannot send the Authorization header; tokens in URLs leak into logs; polling is enough at SOC dashboard cadence |
+| ADR-17 | Core alert/incident/asset/integration tables created in Phase 3 | The dashboard needs them; later phases extend them by migration instead of throwaway mock tables |
 | ADR-18 | Dev proxy keeps the browser `Host` (`changeOrigin: false`) | With `changeOrigin: true`, Spring saw same-origin POSTs as cross-origin and rejected them (403); mirrors how Nginx forwards `Host` |

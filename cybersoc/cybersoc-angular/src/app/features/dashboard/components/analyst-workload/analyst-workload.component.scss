@@ -1,0 +1,38 @@
+.workload-card {
+  height: 100%;
+}
+
+.workload-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li + li {
+    margin-top: 14px;
+  }
+}
+
+.row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+
+  .name { color: #ffffff; }
+  .counts { color: #8493a9; font-size: 11px; white-space: nowrap; }
+}
+
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  background: #17243a;
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #36c5f0, #3b82f6);
+  }
+}

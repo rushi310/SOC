@@ -2,29 +2,38 @@
     <div class="live-alert-header">
         <div>
             <h3>Live Alert Monitoring</h3>
-            <p>Continuously monitoring security events</p>
+            <p>Newest detections, refreshed every 10 seconds</p>
         </div>
-        <div class="live-status">
-            <div class="live-dot">Live</div>
+        <div class="live-status" [class.paused]="error">
+            <span class="live-dot"></span>
+            <span>{{ error ? 'Reconnecting' : 'Live' }}</span>
         </div>
     </div>
-    <div class="alert-table">
+
+    <app-state-message *ngIf="loading" type="loading"></app-state-message>
+    <app-state-message *ngIf="!loading && error && alerts.length === 0" type="error" [message]="error.message"
+                       [retryable]="false"></app-state-message>
+
+    <div class="alert-table" *ngIf="!loading && alerts.length > 0">
         <div class="alert-table-header">
             <span>SECURITY EVENT</span>
-            <span>SECURITY</span>
+            <span>SEVERITY</span>
             <span>SOURCE IP</span>
             <span>DESTINATION IP</span>
-            <span>TIME</span>
+            <span>DETECTED</span>
         </div>
         <div class="alert-row" *ngFor="let alert of alerts; trackBy: trackByAlertId">
-            <span class="alert-title">{{alert.title}}</span>
-            <span class="severity-badge" [ngClass]="alert.severity.toLowerCase()">{{alert.severity}}</span>
-            <span>{{alert.sourceIp}}</span>
-            <span>{{alert.destinationIp}}</span>
-            <span>{{alert.timestamp | date: 'HH:mm:ss'}}</span>
-        </div>
-        <div class="empty-state" *ngIf="alerts.length === 0">
-            Waiting for incoming security events...
+            <span class="alert-title">
+                {{ alert.title }}
+                <small>{{ alert.reference }} · {{ alert.source }}</small>
+            </span>
+            <span class="cs-badge" [ngClass]="severityClass(alert.severity)">{{ severityLabel(alert.severity) }}</span>
+            <span>{{ alert.sourceIp || '—' }}</span>
+            <span>{{ alert.destinationIp || '—' }}</span>
+            <span>{{ alert.detectedAt | date: 'HH:mm:ss' }}</span>
         </div>
     </div>
+
+    <app-state-message *ngIf="!loading && !error && alerts.length === 0" type="empty"
+                       message="Waiting for incoming security events..."></app-state-message>
 </div>

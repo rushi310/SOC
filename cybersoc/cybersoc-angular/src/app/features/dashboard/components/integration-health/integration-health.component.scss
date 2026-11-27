@@ -1,0 +1,47 @@
+.integration-card {
+  height: 100%;
+}
+
+.integration-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #1e2b40;
+  }
+
+  li:last-child {
+    border-bottom: none;
+  }
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+
+  &.status-healthy { background: #22c55e; }
+  &.status-degraded { background: #f59e0b; }
+  &.status-down { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+  &.status-disabled { background: #64748b; }
+}
+
+.info {
+  flex: 1;
+  min-width: 0;
+
+  .name { display: flex; align-items: center; gap: 8px; color: #ffffff; font-size: 12px; }
+  small { display: block; margin-top: 3px; color: #8493a9; font-size: 10px; }
+}
+
+.count {
+  color: #a7b4c8;
+  font-size: 12px;
+  font-weight: 600;
+}

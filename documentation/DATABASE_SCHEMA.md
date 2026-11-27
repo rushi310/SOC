@@ -19,7 +19,11 @@ tenants 1───* users *───* roles *───* permissions
    │            │  (user_roles)   (role_permissions)
    │            ├──* refresh_sessions        (rotation family, hashed tokens)
    │            └──* audit_logs (actor)
-   └──* audit_logs
+   ├──* audit_logs
+   ├──* integrations 1───* alerts *───0..1 users (assignee)
+   ├──* alerts
+   ├──* incidents *───0..1 users (assignee)
+   └──* assets
 ```
 
 ## Migrations
@@ -28,11 +32,13 @@ tenants 1───* users *───* roles *───* permissions
 |---|---|---|
 | V1 | `V1__create_tenants.sql` | `tenants` |
 | V2 | `V2__identity_and_access.sql` | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `refresh_sessions`, `audit_logs`, role/permission catalogue |
+| V3 | `V3__security_operations_core.sql` | `integrations`, `alerts`, `incidents`, `assets` (core columns; extended in Phases 4, 5, 11, 12) |
 
 | Seed (local/test only) | Contents |
 |---|---|
 | `R__01_demo_tenant.sql` | Demo tenant `enterprise-soc` |
 | `R__02_demo_users.sql` | One synthetic user per role + extra analysts (BCrypt hashes) |
+| `R__03_demo_security_data.sql` | 8 simulated integrations, ~1,300 assets, ~1,800 alerts over 30 days, ~60 incidents |
 
 ## Tables
 
@@ -68,3 +74,24 @@ is revoked (`REUSE_DETECTED`). `absolute_expires_at` caps the whole family (30 d
 | detections.deploy | ✔ | | | | | ✔ | | |
 | users.manage | ✔ | ✔ | | | | | | |
 | audit.read | ✔ | ✔ | | | | | | ✔ |
+
+### Security operations core (V3)
+| Table | Key columns | Constraints / indexes |
+|---|---|---|
+| `integrations` | `name`, `category`, `vendor`, `status`, `simulated`, `last_event_at` | `category IN (SIEM, EDR, FIREWALL, IDENTITY, CLOUD, EMAIL, NETWORK, DNS)`; `status IN (HEALTHY, DEGRADED, DOWN, DISABLED)`; `UNIQUE (tenant_id, name)` |
+| `alerts` | `number`, `reference` (generated `ALT-000001`), `title`, `severity`, `status`, `source`, `integration_id`, `source_ip INET`, `destination_ip INET`, `assignee_id`, `risk_score`, `occurred_at`, `detected_at`, `closed_at`, `version` | severity/status checks; `risk_score 0–100`; `closed_at` set iff `CLOSED`; indexes `(tenant_id, detected_at DESC)`, `(tenant_id, severity, detected_at DESC)`, partial `(assignee_id) WHERE status <> 'CLOSED'`, `(integration_id, detected_at)` |
+| `incidents` | `number`, `reference` (`INC-000001`), `title`, `severity`, `status`, `assignee_id`, `sla_due_at`, `resolved_at`, `version` | status in lifecycle set; `resolved_at` required for `CLOSED`; indexes `(tenant_id, created_at DESC)`, partial `(tenant_id) WHERE status <> 'CLOSED'` |
+| `assets` | `hostname`, `asset_type`, `criticality`, `ip_address INET`, `status`, `last_seen_at` | `UNIQUE (tenant_id, hostname)`; index `(tenant_id, status)` |
+
+## Dashboard metric definitions
+| Metric | Definition (tenant-scoped, UTC) |
+|---|---|
+| Total alerts (24h) | alerts with `detected_at` in the last 24h; change % vs the previous 24h |
+| Critical alerts (24h) | same, `severity = CRITICAL` |
+| Open incidents | `status <> CLOSED`; plus the number opened in the last 24h |
+| Monitored assets | `status = ACTIVE` |
+| MTTD | mean `detected_at − occurred_at` for alerts detected in the last 30 days |
+| MTTR | mean `resolved_at − created_at` for incidents resolved in the last 30 days |
+| SLA compliance | % of incidents resolved in the last 30 days with `resolved_at <= sla_due_at` |
+| Analyst workload | open alerts + open incidents per active user holding `alerts.assign` |
+| Integration health | status, last event and alerts in the last 24h per integration |

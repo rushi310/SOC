@@ -1,1 +1,27 @@
-<p>analyst-workload works!</p>
+<div class="cs-card workload-card">
+    <div class="cs-card-header">
+        <div>
+            <h3>Analyst Workload</h3>
+            <p>Open alerts and incidents per analyst</p>
+        </div>
+    </div>
+    <ng-container *ngIf="state$ | async as state">
+        <app-state-message *ngIf="state.status === 'loading'" type="loading"></app-state-message>
+        <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="retry()"></app-state-message>
+        <ng-container *ngIf="state.status === 'ready'">
+            <app-state-message *ngIf="state.data.length === 0" type="empty" message="No assignable analysts."></app-state-message>
+            <ul class="workload-list" *ngIf="state.data.length > 0">
+                <li *ngFor="let row of state.data; trackBy: trackByUser">
+                    <div class="row-head">
+                        <span class="name">{{ row.displayName }}</span>
+                        <span class="counts">{{ row.openAlerts }} alerts · {{ row.openIncidents }} incidents</span>
+                    </div>
+                    <div class="bar" role="progressbar" [attr.aria-valuenow]="row.total" aria-valuemin="0"
+                         [attr.aria-label]="row.displayName + ' open items'">
+                        <span [style.width.%]="row.percent"></span>
+                    </div>
+                </li>
+            </ul>
+        </ng-container>
+    </ng-container>
+</div>

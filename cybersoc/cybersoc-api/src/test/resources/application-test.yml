@@ -20,6 +20,8 @@ cybersoc:
     refresh-token:
       cookie-secure: true          # assert production cookie attributes in tests
     bcrypt-strength: 4             # fast hashing for test fixtures (seed hashes keep cost 12)
+  simulator:
+    enabled: false                 # deterministic data in tests
 
 logging:
   level:

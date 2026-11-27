@@ -4,7 +4,7 @@
             <h1>Security Command Center</h1>
             <p>Monitor your organization's security posture and operations.</p>
         </div>
-        <button mat-raised-button color="primary">
+        <button mat-raised-button color="primary" type="button" (click)="refresh()">
             <mat-icon>refresh</mat-icon>
             Refresh
         </button>
@@ -14,5 +14,8 @@
         <app-alert-trend></app-alert-trend>
         <app-severity-distribution></app-severity-distribution>
         <app-live-alert-monitoring></app-live-alert-monitoring>
+        <app-analyst-workload></app-analyst-workload>
+        <app-recent-incidents></app-recent-incidents>
+        <app-integration-health></app-integration-health>
     </div>
 </div>

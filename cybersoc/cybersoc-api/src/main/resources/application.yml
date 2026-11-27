@@ -87,6 +87,8 @@ cybersoc:
     bcrypt-strength: 12
     cors:
       allowed-origins: []          # same-origin by default (dev proxy / Nginx)
+  simulator:
+    enabled: false                 # synthetic alert generator; local profile only
 
 springdoc:
   api-docs:

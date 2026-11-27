@@ -1,64 +1,38 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { Observable, switchMap } from 'rxjs';
 
-interface SecurityMetric {
-  title: string;
-  value: string;
-  change: string;
-  icon: string;
-  description: string;
-  color: string;
-  trend: 'up' | 'down';
-}
+import { LoadState, toLoadState } from '../../../../shared/utils/load-state';
+import { DashboardSummary, Kpi } from '../../models/dashboard.models';
+import { DashboardService } from '../../services/dashboard.service';
 
+/** KPI cards (alerts, incidents, assets) and response metrics (MTTD, MTTR, SLA) from /dashboard/summary. */
 @Component({
   selector: 'app-security-overview',
   templateUrl: './security-overview.component.html',
-  styleUrls: ['./security-overview.component.scss']
+  styleUrls: ['./security-overview.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class SecurityOverviewComponent implements OnInit {
+export class SecurityOverviewComponent {
+  readonly state$: Observable<LoadState<DashboardSummary>> = this.dashboard.refresh$.pipe(
+    switchMap(() => toLoadState(this.dashboard.summary()))
+  );
 
-  constructor() { }
+  constructor(private readonly dashboard: DashboardService) {}
 
-  ngOnInit(): void {
+  retry(): void {
+    this.dashboard.refresh();
   }
 
-
-  metrics: SecurityMetric[] = [
-    {
-      title: 'Total Alerts',
-      value: '2,458',
-      change: '+12.5%',
-      icon: 'notifications_active',
-      description: 'Compared to last 24 hours',
-      color: 'cyan',
-      trend: 'up'
-    },
-    {
-      title: 'Critical Alerts',
-      value: '18',
-      change: '-8.2%',
-      icon: 'warning',
-      description: 'Compared to last 24 hours',
-      color: 'red',
-      trend: 'down'
-    },
-    {
-      title: 'Open Incidents',
-      value: '42',
-      change: '+4.3%',
-      icon: 'crisis_alert',
-      description: 'Currently under investigation',
-      color: 'orange',
-      trend: 'up'
-    },
-    {
-      title: 'Monitored Assets',
-      value: '1,284',
-      change: '+2.1%',
-      icon: 'devices',
-      description: 'Connected and monitored',
-      color: 'green',
-      trend: 'up'
+  /** "+12.5%" / "-8.2%" / "new" when there is nothing to compare with. */
+  changeLabel(kpi: Kpi): string {
+    if (kpi.changePercent === null) {
+      return kpi.value > 0 ? 'new' : '0%';
     }
-  ];
+    return `${kpi.changePercent > 0 ? '+' : ''}${kpi.changePercent}%`;
+  }
+
+  /** For alerts, more is worse: an increase is shown as a warning (amber), a decrease as good (green). */
+  trend(kpi: Kpi): 'up' | 'down' {
+    return (kpi.changePercent ?? 0) > 0 ? 'up' : 'down';
+  }
 }

@@ -92,6 +92,7 @@ at the time the database was first created:
 | `intel@cybersoc.example` | Threat Intelligence Analyst |
 | `auditor@cybersoc.example` | Read-only Auditor |
 
+The local profile also runs a **simulated** telemetry generator that inserts a synthetic alert every 20 seconds.
 To start over with freshly seeded data: `docker compose down -v && docker compose up -d --wait`.
 
 ## Useful URLs

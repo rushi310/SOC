@@ -25,10 +25,12 @@ class CybersocApiApplicationIT extends AbstractIntegrationTest {
         String tenant = jdbc.queryForObject("SELECT name FROM tenants WHERE slug = 'enterprise-soc'", String.class);
         Integer demoUsers = jdbc.queryForObject("SELECT count(*) FROM users WHERE email LIKE '%@cybersoc.example'",
                 Integer.class);
+        Integer alerts = jdbc.queryForObject("SELECT count(*) FROM alerts", Integer.class);
 
-        assertThat(versioned).isGreaterThanOrEqualTo(2);
+        assertThat(versioned).isGreaterThanOrEqualTo(3);
         assertThat(tenant).isEqualTo("Enterprise SOC (Demo)");
         assertThat(demoUsers).isEqualTo(12);
+        assertThat(alerts).isGreaterThanOrEqualTo(1800);
     }
 
     @Test
@@ -51,6 +53,25 @@ class CybersocApiApplicationIT extends AbstractIntegrationTest {
     void schemaConstraintsRejectInvalidData() {
         assertThrows(DataIntegrityViolationException.class,
                 () -> jdbc.update("INSERT INTO tenants (slug, name) VALUES ('Not A Slug!', 'x')"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO alerts (tenant_id, title, severity, source)
+                SELECT id, 'x', 'SEVERE', 'EDR' FROM tenants LIMIT 1
+                """));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO alerts (tenant_id, title, severity, status, source)
+                SELECT id, 'closed without timestamp', 'LOW', 'CLOSED', 'EDR' FROM tenants LIMIT 1
+                """));
+    }
+
+    @Test
+    void alertReferenceIsGeneratedFromTheSequence() {
+        String reference = jdbc.queryForObject("""
+                INSERT INTO alerts (tenant_id, title, severity, source)
+                SELECT id, 'reference check', 'LOW', 'EDR' FROM tenants WHERE slug = 'enterprise-soc'
+                RETURNING reference
+                """, String.class);
+
+        assertThat(reference).matches("^ALT-\\d{6,}$");
     }
 
     @Test

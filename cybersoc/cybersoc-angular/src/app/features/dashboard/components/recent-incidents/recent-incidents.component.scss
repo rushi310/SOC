@@ -1,0 +1,44 @@
+.table-scroll {
+  overflow-x: auto;
+}
+
+.incident-table {
+  width: 100%;
+  min-width: 560px;
+  font-size: 11px;
+
+  th {
+    padding: 0 10px 10px;
+    color: #718096;
+    font-size: 10px;
+    font-weight: 500;
+    text-transform: uppercase;
+    border-bottom: 1px solid #25344a;
+  }
+
+  td {
+    padding: 11px 10px;
+    color: #cbd5e1;
+    border-bottom: 1px solid #1e2b40;
+  }
+
+  tr:last-child td {
+    border-bottom: none;
+  }
+}
+
+.title {
+  color: #ffffff;
+
+  .ref {
+    display: block;
+    margin-bottom: 3px;
+    color: #36c5f0;
+    font-size: 10px;
+    font-weight: 600;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}

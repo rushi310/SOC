@@ -34,6 +34,10 @@ cybersoc:
     refresh-token:
       # http://localhost has no TLS, so a Secure cookie would not round-trip in every browser.
       cookie-secure: false
+  simulator:
+    enabled: true                  # SIMULATED telemetry: inserts a synthetic alert periodically
+    tenant-slug: enterprise-soc
+    interval: 20s
 
 logging:
   level:

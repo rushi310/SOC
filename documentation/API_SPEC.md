@@ -57,6 +57,31 @@ HS256, signed with `JWT_SECRET` (≥ 32 bytes, environment only in prod).
 |---|---|---|---|
 | GET | `/audit-logs?page=0&size=20` | `audit.read` | Tenant's audit events, newest first (`size` ≤ 100) |
 
+## Dashboard: `/api/v1/dashboard` (all require `dashboard.read`)
+
+| Method | Path | Query | Response |
+|---|---|---|---|
+| GET | `/dashboard/summary` | none | KPIs (below) |
+| GET | `/dashboard/alert-trend` | `days` 1–30 (default 7) | `[{ date, total, critical }]`, one row per UTC day, zero-filled |
+| GET | `/dashboard/severity-distribution` | `hours` 1–720 (default 24) | `[{ severity, count }]`, always 4 rows, CRITICAL→LOW |
+| GET | `/dashboard/analyst-workload` | none | `[{ userId, displayName, openAlerts, openIncidents }]` (top 10) |
+| GET | `/dashboard/integration-health` | none | `[{ id, name, category, vendor, status, simulated, lastEventAt, alertsLast24h }]` |
+| GET | `/dashboard/recent-incidents` | `limit` 1–20 (default 5) | `[{ id, reference, title, severity, status, assigneeName, createdAt }]` |
+| GET | `/dashboard/live-alerts` | `since` ISO-8601 (optional), `limit` 1–50 (default 10) | `[{ id, reference, title, severity, source, sourceIp, destinationIp, detectedAt }]` newest first |
+
+**Summary response**
+```json
+{
+  "totalAlerts":    { "value": 61, "previous": 58, "changePercent": 5.2 },
+  "criticalAlerts": { "value": 4,  "previous": 6,  "changePercent": -33.3 },
+  "openIncidents": 17, "incidentsOpenedLast24h": 2,
+  "monitoredAssets": 1284,
+  "mttdMinutes": 6.4, "mttrMinutes": 812.0, "slaCompliancePercent": 87.5,
+  "generatedAt": "2026-11-26T14:00:00Z"
+}
+```
+`changePercent` is `null` when the previous value is 0. `mttdMinutes`, `mttrMinutes` and `slaCompliancePercent` are `null` when there is no data.
+
 ## System
 | Method | Path | Auth | Description |
 |---|---|---|---|

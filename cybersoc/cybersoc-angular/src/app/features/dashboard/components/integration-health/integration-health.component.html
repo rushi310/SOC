@@ -1,1 +1,31 @@
-<p>integration-health works!</p>
+<div class="cs-card integration-card">
+    <ng-container *ngIf="state$ | async as state">
+        <div class="cs-card-header">
+            <div>
+                <h3>Integration Health</h3>
+                <p>Connector status and alerts received in the last 24 hours</p>
+            </div>
+            <span class="cs-chip" *ngIf="state.status === 'ready'">
+                {{ healthyCount(state.data) }}/{{ state.data.length }} healthy
+            </span>
+        </div>
+
+        <app-state-message *ngIf="state.status === 'loading'" type="loading"></app-state-message>
+        <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="retry()"></app-state-message>
+        <ng-container *ngIf="state.status === 'ready'">
+            <app-state-message *ngIf="state.data.length === 0" type="empty" message="No integrations configured."></app-state-message>
+            <ul class="integration-list" *ngIf="state.data.length > 0">
+                <li *ngFor="let row of state.data; trackBy: trackById">
+                    <span class="dot" [ngClass]="statusClass(row.status)" [attr.aria-label]="row.status"></span>
+                    <div class="info">
+                        <span class="name">{{ row.name }}
+                            <span class="cs-badge simulated" *ngIf="row.simulated" title="Synthetic connector, no real system is contacted">SIMULATED</span>
+                        </span>
+                        <small>{{ row.category }} · last event {{ row.lastEventAt ? (row.lastEventAt | date: 'dd MMM, HH:mm') : 'never' }}</small>
+                    </div>
+                    <span class="count">{{ row.alertsLast24h | number }}</span>
+                </li>
+            </ul>
+        </ng-container>
+    </ng-container>
+</div>

@@ -1,9 +1,13 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
 
 import { AuthService } from '../core/auth/auth.service';
+import { ApiError } from '../core/models/api.model';
 import { FakeAuthService, makeUser } from '../testing/auth-testing';
 import { HasPermissionDirective } from './directives/has-permission.directive';
+import { MinutesDurationPipe } from './pipes/minutes-duration.pipe';
+import { LoadState, toLoadState } from './utils/load-state';
 
 @Component({
   template: `
@@ -45,5 +49,39 @@ describe('HasPermissionDirective', () => {
     auth.signOut();
     fixture.detectChanges();
     expect(el('assign')).toBeNull();
+  });
+});
+
+describe('MinutesDurationPipe', () => {
+  const pipe = new MinutesDurationPipe();
+
+  it('formats minutes, hours and days compactly', () => {
+    expect(pipe.transform(6.4)).toBe('6m');
+    expect(pipe.transform(812)).toBe('13h 32m');
+    expect(pipe.transform(3000)).toBe('2d 2h');
+  });
+
+  it('shows a dash when there is no data', () => {
+    expect(pipe.transform(null)).toBe('—');
+    expect(pipe.transform(undefined)).toBe('—');
+  });
+});
+
+describe('toLoadState', () => {
+  it('emits loading then ready', () => {
+    const states: LoadState<number>[] = [];
+    toLoadState(of(42)).subscribe((s) => states.push(s));
+
+    expect(states).toEqual([{ status: 'loading' }, { status: 'ready', data: 42 }]);
+  });
+
+  it('turns an error into an error state instead of erroring the stream', () => {
+    const error: ApiError = { status: 500, code: 'INTERNAL_ERROR', message: 'boom', fieldErrors: [] };
+    const states: LoadState<number>[] = [];
+    let errored = false;
+    toLoadState<number>(throwError(() => error)).subscribe({ next: (s) => states.push(s), error: () => (errored = true) });
+
+    expect(states[1]).toEqual({ status: 'error', error });
+    expect(errored).toBeFalse();
   });
 });

@@ -2,11 +2,16 @@
     <div class="chart-header">
         <div>
             <h3>Alert Trends</h3>
-            <p>Security events over the last 7 days</p>
+            <p>Security alerts detected per day (UTC)</p>
         </div>
         <span class="chart-period">Last 7 days</span>
     </div>
-    <div class="chart-container">
-        <canvas baseChart [type]="'line'" [data]="lineChartData" [options]="lineChartOptions"></canvas>
-    </div>
+    <ng-container *ngIf="state$ | async as state">
+        <app-state-message *ngIf="state.status === 'loading'" type="loading"></app-state-message>
+        <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="retry()"></app-state-message>
+        <div class="chart-container" *ngIf="state.status === 'ready'">
+            <canvas baseChart [type]="'line'" [data]="state.data" [options]="lineChartOptions"
+                    aria-label="Alert trend chart" role="img"></canvas>
+        </div>
+    </ng-container>
 </div>

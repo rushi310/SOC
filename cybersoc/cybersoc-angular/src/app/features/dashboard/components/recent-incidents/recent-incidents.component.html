@@ -1,1 +1,40 @@
-<p>recent-incidents works!</p>
+<div class="cs-card">
+    <div class="cs-card-header">
+        <div>
+            <h3>Recent Incidents</h3>
+            <p>Latest incidents opened by the SOC</p>
+        </div>
+    </div>
+    <ng-container *ngIf="state$ | async as state">
+        <app-state-message *ngIf="state.status === 'loading'" type="loading"></app-state-message>
+        <app-state-message *ngIf="state.status === 'error'" type="error" [message]="state.error.message" (retry)="retry()"></app-state-message>
+        <ng-container *ngIf="state.status === 'ready'">
+            <app-state-message *ngIf="state.data.length === 0" type="empty" message="No incidents yet."></app-state-message>
+            <div class="table-scroll" *ngIf="state.data.length > 0">
+                <table class="incident-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Incident</th>
+                            <th scope="col">Severity</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Assignee</th>
+                            <th scope="col">Opened</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr *ngFor="let incident of state.data; trackBy: trackById">
+                            <td class="title">
+                                <span class="ref">{{ incident.reference }}</span>
+                                {{ incident.title }}
+                            </td>
+                            <td><span class="cs-badge" [ngClass]="severityClass(incident.severity)">{{ severityLabel(incident.severity) }}</span></td>
+                            <td><span class="cs-badge neutral">{{ statusLabel(incident.status) }}</span></td>
+                            <td>{{ incident.assigneeName || 'Unassigned' }}</td>
+                            <td class="nowrap">{{ incident.createdAt | date: 'dd MMM, HH:mm' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </ng-container>
+    </ng-container>
+</div>

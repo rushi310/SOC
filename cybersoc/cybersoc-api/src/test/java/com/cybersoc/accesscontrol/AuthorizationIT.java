@@ -47,6 +47,14 @@ class AuthorizationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void userWithoutAnyRoleCanAuthenticateButCannotReadTheDashboard() throws Exception {
+        String token = accessToken(newUser(newTenant()));
+
+        mvc.perform(get("/api/v1/dashboard/summary").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void auditLogOnlyShowsTheCallersTenant() throws Exception {
         UUID tenantA = newTenant();
         UUID tenantB = newTenant();

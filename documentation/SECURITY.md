@@ -16,7 +16,7 @@
 | CSRF on the rest of the API | Not applicable: authenticated by the `Authorization` header, which browsers never attach automatically | |
 | Forged or tampered JWT | HS256 signature, issuer, expiry (30 s skew) and required `tid` claim validated on every request | `JwtConfig.jwtDecoder` |
 | Privilege escalation | Default-deny filter chain + `@PreAuthorize` permission checks on every protected operation; Angular guards are UX only | `SecurityConfig`, controllers |
-| Cross-tenant data access | Tenant id comes only from the verified JWT (`CurrentUser.tenantId`) and is a bound parameter in every query | `CurrentUserProvider`, `AuditLogController` |
+| Cross-tenant data access | Tenant id comes only from the verified JWT (`CurrentUser.tenantId`) and is a bound parameter in every query | `CurrentUserProvider`, `DashboardQueryRepository`, `AuditLogController` |
 | SQL injection | JPA / named parameters only; no user input concatenated into SQL | repositories |
 | Information leakage in errors | RFC 7807 bodies with a generic message for 500s; stack traces and messages never returned | `GlobalExceptionHandler`, `server.error.*` |
 | Open redirect after login | `returnUrl` accepted only if it is an internal path (`/…`, not `//…`, `/\…`) | `LoginComponent.returnUrl` |
@@ -80,7 +80,14 @@ Append-only `audit_logs` rows for: `AUTH_LOGIN` (success/failure + reason), `AUT
 `.env.example` holds placeholders only. Both `.env` paths are in `.gitignore`. Before each commit the working tree
 is scanned for keys, tokens, password assignments and BCrypt hashes.
 
-## 6. Open items (scheduled)
+## 6. Simulated components
+| Component | Why simulated | Replaced in |
+|---|---|---|
+| `SimulatedTelemetryGenerator`: inserts a synthetic alert every 20 s (local profile only) | No real SIEM/EDR connectors yet | Phase 11 (Integrations) |
+| All 8 `integrations` rows (`simulated = true`, shown as **SIMULATED** in the UI) | Same | Phase 11 |
+| Demo users and data (`db/seed`, `@cybersoc.example`) | Synthetic demo data, never loaded in `prod` | n/a |
+
+## 7. Open items (scheduled)
 | Item | Phase |
 |---|---|
 | Rate limiter is in-memory per instance; move to Redis/ingress when running several replicas | 15 |
