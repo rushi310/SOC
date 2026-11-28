@@ -29,8 +29,8 @@ class ExposureMaintenance {
 
     @Scheduled(initialDelayString = "PT20S", fixedDelayString = "${cybersoc.exposures.maintenance.interval:PT1H}")
     void run() {
-        // Hourly by default: hold the lease for 50 minutes so other replicas do not repeat the run.
-        locks.runExclusive("exposure-maintenance", Duration.ofMinutes(30), Duration.ofMinutes(50), () -> {
+        // Hourly by default: the lease lasts at most 55 min and is held 50 min after a run, so other replicas do not repeat it.
+        locks.runExclusive("exposure-maintenance", Duration.ofMinutes(55), Duration.ofMinutes(50), () -> {
             int expired = service.expireAcceptances();
             int assets = service.rescoreAll();
             log.info("Exposure maintenance: {} risk acceptance(s) expired, {} asset(s) rescored", expired, assets);

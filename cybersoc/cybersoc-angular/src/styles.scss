@@ -444,6 +444,7 @@ mat-icon.bad { color: #fb7185; }
 
 /* ---------- KPI tiles, bar charts, ATT&CK coverage ---------- */
 .kpi-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.cs-card.kpi .big.small-big { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; } /* text values (version, database) */
 .kpi {
   display: flex; flex-direction: column; gap: 4px; padding: 16px; text-decoration: none;
   .big { font-size: 26px; font-weight: 600; color: var(--cs-text-strong); font-variant-numeric: tabular-nums; }

@@ -42,6 +42,7 @@ public class JobLocks {
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
     private final String instanceId;
+    private final java.util.Set<String> misconfigured = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public JobLocks(NamedParameterJdbcTemplate jdbc, Clock clock,
                     @Value("${cybersoc.instance-id:${HOSTNAME:local}}") String instance) {
@@ -61,7 +62,11 @@ public class JobLocks {
      */
     public Outcome runExclusive(String name, Duration lockAtMost, Duration lockAtLeast, Runnable job) {
         if (lockAtLeast.compareTo(lockAtMost) > 0) {
-            throw new IllegalArgumentException("lockAtLeast must not exceed lockAtMost");
+            // A caller mistake must never stop a job from running (it did: hourly jobs silently never ran).
+            if (misconfigured.add(name)) {
+                log.warn("Job {}: lockAtLeast {} exceeds lockAtMost {}; using {} for both", name, lockAtLeast, lockAtMost, lockAtLeast);
+            }
+            lockAtMost = lockAtLeast;
         }
         // Microseconds: what PostgreSQL stores, so the release can match the row's locked_at exactly.
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);

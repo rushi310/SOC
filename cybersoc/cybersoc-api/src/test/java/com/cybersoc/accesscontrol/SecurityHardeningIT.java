@@ -339,6 +339,19 @@ class SecurityHardeningIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void aLeaseWhoseMinimumExceedsItsMaximumStillRuns() {
+            MutableClock clock = new MutableClock(Instant.parse("2032-01-01T00:00:00Z"));
+            JobLocks locks = new JobLocks(named, clock, "replica-a");
+            String job = "test-clamp-" + UUID.randomUUID();
+            assertThat(locks.runExclusive(job, Duration.ofMinutes(1), Duration.ofMinutes(5), () -> { }))
+                    .isEqualTo(JobLocks.Outcome.RAN);
+            clock.advance(Duration.ofMinutes(2));
+            // Held for the full lockAtLeast (5 min), not cut to lockAtMost.
+            assertThat(locks.runExclusive(job, Duration.ofMinutes(1), Duration.ofMinutes(5), () -> { }))
+                    .isEqualTo(JobLocks.Outcome.SKIPPED_LOCKED);
+        }
+
+        @Test
         void aFailingJobIsRecordedAndReleasesItsLease() {
             MutableClock clock = new MutableClock(Instant.parse("2031-01-01T00:00:00Z"));
             JobLocks locks = new JobLocks(named, clock, "replica-a");

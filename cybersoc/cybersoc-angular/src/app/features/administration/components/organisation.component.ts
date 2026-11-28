@@ -154,7 +154,7 @@ export class OrganisationComponent implements OnInit, OnDestroy {
       <ng-container *ngIf="state.status === 'ready'">
         <ng-container *ngIf="state.data as s">
           <div class="kpi-row">
-            <div class="cs-card kpi"><small>API version</small><span class="big">{{ s.version }}</span></div>
+            <div class="cs-card kpi"><small>API version</small><span class="big small-big">{{ s.version }}</span></div>
             <div class="cs-card kpi"><small>Uptime</small><span class="big">{{ uptime(s.uptimeSeconds) }}</span></div>
             <div class="cs-card kpi"><small>Database</small><span class="big small-big">{{ s.database }}</span></div>
             <div class="cs-card kpi"><small>Database size</small><span class="big">{{ (s.databaseSizeBytes / 1048576) | number: '1.0-0' }} MB</span></div>

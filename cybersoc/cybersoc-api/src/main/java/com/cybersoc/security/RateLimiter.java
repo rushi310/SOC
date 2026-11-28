@@ -42,7 +42,7 @@ public class RateLimiter {
     @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT10M")
     public void purge() {
         if (store instanceof DatabaseRateLimitStore database && jobLocks != null) {
-            jobLocks.runExclusive("rate-limit-purge", Duration.ofMinutes(5), Duration.ofMinutes(9),
+            jobLocks.runExclusive("rate-limit-purge", Duration.ofMinutes(10), Duration.ofMinutes(9),
                     () -> database.purgeOlderThan(Duration.ofHours(1)));
         }
     }

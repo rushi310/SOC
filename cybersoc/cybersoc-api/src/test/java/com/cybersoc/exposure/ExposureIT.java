@@ -266,4 +266,17 @@ class ExposureIT extends AbstractIntegrationTest {
         String noRole = accessToken(newUser(tenant, "DETECTION_ENGINEER"));
         send(get("/api/v1/exposures"), noRole, null).andExpect(status().isForbidden());
     }
+
+    @Autowired com.cybersoc.common.scheduling.JobLocks jobLocks;
+
+    /** Regression (Batch 9): the hourly job passed lockAtLeast > lockAtMost and was rejected on every tick. */
+    @Test
+    void theScheduledMaintenanceJobRunsAndRecordsItsLease() {
+        jdbc.update("DELETE FROM scheduler_locks WHERE name = 'exposure-maintenance'");
+        new ExposureMaintenance(service, jobLocks).run();
+        assertThat(jdbc.queryForObject("SELECT last_outcome FROM scheduler_locks WHERE name = 'exposure-maintenance'", String.class))
+                .isEqualTo("SUCCEEDED");
+        // Seeded demo assets with live exposures now have a score.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM assets WHERE risk_score > 0", Integer.class)).isPositive();
+    }
 }

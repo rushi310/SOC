@@ -90,7 +90,7 @@ public class SimulatedConnectorRuntime {
 
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1H")
     public void purge() {
-        locks.runExclusive("simulated-telemetry-purge", Duration.ofMinutes(30), Duration.ofMinutes(50), () -> {
+        locks.runExclusive("simulated-telemetry-purge", Duration.ofMinutes(55), Duration.ofMinutes(50), () -> {
             Instant now = clock.instant();
             view.tenantId(tenantSlug).ifPresent(tenantId -> telemetry.purge(tenantId, now.minus(TELEMETRY_RETENTION)));
             view.purgeBatches(now.minus(BATCH_RETENTION));
