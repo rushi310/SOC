@@ -1,0 +1,20 @@
+# Node drains and cluster upgrades keep at least one pod of each tier serving.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cybersoc-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cybersoc-api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cybersoc-web
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cybersoc-web

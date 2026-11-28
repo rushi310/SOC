@@ -8,12 +8,16 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
-# Terraform state and local plans (Phase 15)
+# Terraform state, plans, variables and backend settings (examples are committed)
 *.tfstate
 *.tfstate.*
 .terraform/
 *.tfplan
+*.tfvars
+backend.hcl
+.terraform.lock.hcl
 
 # OS / editor
 .DS_Store

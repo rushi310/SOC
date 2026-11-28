@@ -1,0 +1,15 @@
+# Non-secret API settings. Secrets (DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET, CONNECTOR_SECRET_KEY) come from the
+# Secret "cybersoc-api-secrets", which the overlays create with External Secrets from AWS Secrets Manager. No secret
+# value is ever stored in this repository.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cybersoc-api-config
+data:
+  SPRING_PROFILES_ACTIVE: prod
+  MANAGEMENT_PORT: "8081"
+  DB_POOL_SIZE: "10"
+  # X-Forwarded-For is accepted from private addresses only (the ingress controller); NetworkPolicy ensures nothing
+  # else in the cluster can reach the API pods.
+  CYBERSOC_SECURITY_SESSION_CHECK_TTL: 5s
+  CYBERSOC_SECURITY_RATE_LIMIT_STORE: database

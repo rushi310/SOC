@@ -1,0 +1,144 @@
+# Release and deployment. Manual (workflow_dispatch) or on a version tag (v1.2.3).
+#
+#   1. build    - images tagged with the commit SHA (and the version), pushed to GitHub Container Registry with
+#                 the workflow's own GITHUB_TOKEN; SBOM and provenance attestations are attached.
+#   2. staging  - kubectl apply of infrastructure/kubernetes/overlays/staging with the new image digests.
+#   3. production - same for overlays/production, gated by the "production" environment (required reviewers).
+#
+# Nothing here holds a credential. Cluster access uses GitHub OIDC -> an AWS IAM role (no long-lived keys). The
+# deploy jobs are SKIPPED until the repository variables AWS_DEPLOY_ROLE_ARN, AWS_REGION and EKS_CLUSTER_STAGING /
+# EKS_CLUSTER_PRODUCTION are set (Settings -> Variables). See documentation/DEPLOYMENT.md.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "How far to deploy"
+        type: choice
+        options: [build-only, staging, production]
+        default: build-only
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  API_IMAGE: ghcr.io/${{ github.repository_owner }}/cybersoc-api
+  WEB_IMAGE: ghcr.io/${{ github.repository_owner }}/cybersoc-web
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      api-digest: ${{ steps.api.outputs.digest }}
+      web-digest: ${{ steps.web.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta-api
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.API_IMAGE }}
+          tags: |
+            type=sha,format=long
+            type=semver,pattern={{version}}
+      - id: meta-web
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.WEB_IMAGE }}
+          tags: |
+            type=sha,format=long
+            type=semver,pattern={{version}}
+      - id: api
+        uses: docker/build-push-action@v6
+        with:
+          context: cybersoc/cybersoc-api
+          push: true
+          tags: ${{ steps.meta-api.outputs.tags }}
+          labels: ${{ steps.meta-api.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+      - id: web
+        uses: docker/build-push-action@v6
+        with:
+          context: cybersoc/cybersoc-angular
+          push: true
+          tags: ${{ steps.meta-web.outputs.tags }}
+          labels: ${{ steps.meta-web.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+      - uses: actions/attest-build-provenance@v1
+        with:
+          subject-name: ${{ env.API_IMAGE }}
+          subject-digest: ${{ steps.api.outputs.digest }}
+          push-to-registry: true
+
+  staging:
+    needs: build
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' && vars.EKS_CLUSTER_STAGING != '' &&
+      (startsWith(github.ref, 'refs/tags/v') || inputs.target == 'staging' || inputs.target == 'production')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy
+        env:
+          CLUSTER: ${{ vars.EKS_CLUSTER_STAGING }}
+          API_DIGEST: ${{ needs.build.outputs.api-digest }}
+          WEB_DIGEST: ${{ needs.build.outputs.web-digest }}
+        run: ./infrastructure/kubernetes/deploy.sh staging "$CLUSTER" "$API_IMAGE@$API_DIGEST" "$WEB_IMAGE@$WEB_DIGEST"
+
+  production:
+    needs: [build, staging]
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' && vars.EKS_CLUSTER_PRODUCTION != '' &&
+      (startsWith(github.ref, 'refs/tags/v') || inputs.target == 'production')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production          # configure required reviewers on this environment
+      url: ${{ vars.PRODUCTION_URL }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy
+        env:
+          CLUSTER: ${{ vars.EKS_CLUSTER_PRODUCTION }}
+          API_DIGEST: ${{ needs.build.outputs.api-digest }}
+          WEB_DIGEST: ${{ needs.build.outputs.web-digest }}
+        run: ./infrastructure/kubernetes/deploy.sh production "$CLUSTER" "$API_IMAGE@$API_DIGEST" "$WEB_IMAGE@$WEB_DIGEST"

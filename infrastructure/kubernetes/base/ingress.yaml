@@ -1,0 +1,36 @@
+# ingress-nginx. TLS terminates here (certificate from cert-manager; the issuer is set in the overlays).
+# /api goes straight to the API; everything else to the web pods. Actuator lives on the API's management port (8081),
+# which no ingress rule references; snippet annotations are deliberately not used (they are disabled by default in
+# ingress-nginx for security reasons).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cybersoc
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 6m
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [cybersoc.example.com]
+      secretName: cybersoc-tls
+  rules:
+    - host: cybersoc.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: cybersoc-api
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cybersoc-web
+                port:
+                  name: http

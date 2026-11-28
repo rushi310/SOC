@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored). Create the bucket and table once, outside this configuration:
+# versioning on, default encryption (KMS), public access blocked, and access limited to the deployment administrators.
+bucket         = "REPLACE-ME-cybersoc-terraform-state"
+key            = "cybersoc/production/terraform.tfstate"
+region         = "eu-west-1"
+dynamodb_table = "REPLACE-ME-cybersoc-terraform-locks"
+encrypt        = true

@@ -1,0 +1,39 @@
+# Demo overlay for a deployed environment with SYNTHETIC data only (portfolio, staging, CI end-to-end tests).
+# Use together with prod: SPRING_PROFILES_ACTIVE=prod,demo
+#   - keeps every prod hardening (no Swagger, trusted proxies only, management port, JSON logs);
+#   - adds the synthetic seed (demo tenants and users; password from DEMO_USER_PASSWORD, stored as a BCrypt hash);
+#   - runs the SIMULATED connectors, detection engine, playbooks, exposure maintenance and report scheduler.
+# Never use it with real customer data: the demo accounts and their shared password are documented.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+    ignore-migration-patterns: "*:missing"
+    placeholders:
+      demo_password: ${DEMO_USER_PASSWORD}
+
+cybersoc:
+  required-config:
+    - spring.datasource.url
+    - spring.datasource.username
+    - spring.datasource.password
+    - cybersoc.security.jwt.secret
+    - spring.flyway.placeholders.demo_password
+  simulator:
+    enabled: true
+    tenant-slug: enterprise-soc
+  integrations:
+    secret-key: ${CONNECTOR_SECRET_KEY:}
+    health-checks:
+      enabled: true
+  playbooks:
+    scheduler:
+      enabled: true
+  detection:
+    engine:
+      enabled: true
+  exposures:
+    maintenance:
+      enabled: true
+  reports:
+    scheduler:
+      enabled: true

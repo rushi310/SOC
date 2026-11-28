@@ -1,0 +1,21 @@
+# CyberSOC on Kubernetes: environment-independent base. Overlays set the namespace, host, replicas and images.
+#   kubectl kustomize infrastructure/kubernetes/overlays/staging
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: cybersoc
+    includeSelectors: false
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - api-deployment.yaml
+  - api-service.yaml
+  - web-deployment.yaml
+  - web-service.yaml
+  - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
+# Images are mapped in the overlays (cybersoc-api / cybersoc-web are placeholders): an images entry here would rename
+# them before an overlay could pin its digest.

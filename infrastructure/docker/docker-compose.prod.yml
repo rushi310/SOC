@@ -1,0 +1,115 @@
+# Production-like stack on one host: PostgreSQL + API + web (Nginx), built from this repository.
+#
+#   cd infrastructure/docker
+#   cp .env.prod.example .env.prod            # once; .env.prod is git-ignored. Fill in every value.
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --wait
+#   open http://localhost:8088                # or the port in WEB_PORT
+#
+# Separate project name and volume from the development stack (docker-compose.yml), so it never touches the
+# development database. Only the web container publishes a port; the API and the database are on an internal network.
+# TLS: terminate it in front of this stack (load balancer or a reverse proxy with certificates). Behind TLS, the
+# refresh cookie is Secure and HSTS applies.
+name: cybersoc-prod
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:16.6-alpine
+    # The postgres entrypoint needs to chown its data directory at first start.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cybersoc}
+      POSTGRES_USER: ${POSTGRES_USER:-cybersoc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    <<: *hardening
+    image: ${API_IMAGE:-cybersoc-api:local}
+    build:
+      context: ../../cybersoc/cybersoc-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # prod = no seed, no simulators. prod,demo = synthetic demo data and SIMULATED connectors (see application-demo.yml).
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-cybersoc}
+      DB_USERNAME: ${POSTGRES_USER:-cybersoc}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.prod (at least 32 bytes)}
+      CONNECTOR_SECRET_KEY: ${CONNECTOR_SECRET_KEY:-}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
+      # First start of an empty database (prod profile): creates the operator organisation and prints a one-time
+      # activation link for this owner to the API log. Ignored once an operator organisation exists.
+      CYBERSOC_BOOTSTRAP_OWNER_EMAIL: ${BOOTSTRAP_OWNER_EMAIL:-}
+      CYBERSOC_PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8088}
+      # X-Forwarded-For is trusted from private addresses only (Tomcat default). On the internal network only the web
+      # container can reach the API, and it replaces any client-supplied value.
+      # Plain HTTP on localhost only: browsers accept Secure cookies there. Set true behind TLS (the default).
+      CYBERSOC_SECURITY_REFRESH_TOKEN_COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,uid=10001,gid=10001,mode=0700
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 90s
+      retries: 6
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  web:
+    <<: *hardening
+    image: ${WEB_IMAGE:-cybersoc-web:local}
+    build:
+      context: ../../cybersoc/cybersoc-angular
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_UPSTREAM: api:8080
+    read_only: true
+    tmpfs:
+      # Nginx runs as uid 101 and renders its config from the template into conf.d at start.
+      - /tmp:size=16m,uid=101,gid=101,mode=0700
+      - /etc/nginx/conf.d:size=1m,uid=101,gid=101,mode=0700
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8088}:8080"
+    networks: [backend, frontend]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+networks:
+  backend:
+    internal: true      # no route to the internet: the simulated connectors never call out
+  frontend: {}
+
+volumes:
+  pgdata:
