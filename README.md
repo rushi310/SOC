@@ -95,8 +95,12 @@ at the time the database was first created:
 | `detection@cybersoc.example` | Detection Engineer |
 | `intel@cybersoc.example` | Threat Intelligence Analyst |
 | `auditor@cybersoc.example` | Read-only Auditor |
+| `owner@northwind.example`, `analyst@northwind.example` | Platform Owner and Tier 1 of a second, separate demo organisation (tenant isolation) |
 
-The local profile also runs a **simulated** telemetry generator that inserts a synthetic alert every 20 seconds.
+The local profile also runs a **simulated** telemetry generator that inserts a synthetic alert every 20 seconds,
+an hourly exposure-maintenance job (risk scores, expiring risk acceptances; first run 20 s after start) and the report
+scheduler (every minute). Discovery and vulnerability scans are SIMULATED. Nothing is e-mailed: new users get a
+one-time activation link from **Administration → Users**, which the administrator hands over.
 To start over with freshly seeded data: `docker compose down -v && docker compose up -d --wait`.
 
 ## Useful URLs
@@ -126,6 +130,8 @@ cd cybersoc/cybersoc-api && ./mvnw verify
 cd infrastructure/docker && docker compose down        # keeps data
 docker compose down -v                                  # also deletes the database volume
 ```
+
+Batch 7 (assets, exposure, reports, administration): [documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md](documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md).
 
 See [documentation/ARCHITECTURE.md](documentation/ARCHITECTURE.md) and
 [documentation/DEVELOPMENT_PHASES.md](documentation/DEVELOPMENT_PHASES.md).

@@ -160,6 +160,24 @@ row whose parent belongs to another tenant.
 | `playbook_run_steps` | `status`, `attempts`/`max_attempts` (≤ 5), `next_attempt_at`, `output`, `error`, `decided_by`, `decision_note` | RETRY_WAIT ⇔ `next_attempt_at`; deciders only on APPROVAL steps |
 | `playbook_step_attempts` | `attempt_no`, `success`, `retryable`, `message`, `simulated`, timing | unique per step and number; append-only |
 
+### Assets and exposure (V12, V13), reports (V14), administration (V15)
+| Table | Key columns | Constraints / indexes |
+|---|---|---|
+| `assets` (extended) | `reference` (AST-…), ownership, `environment`, `data_classification`, `internet_facing`, `tags`, `source`, `risk_score`, `retired_at`, `version` | lower-case host name; retired ⇔ `retired_at`; `(tenant_id, id)` unique; indexes on IP, risk, tags (GIN) |
+| `asset_links` | `asset_id` + exactly one of `alert_id`/`incident_id`/`investigation_id`, `origin` MANUAL/AUTOMATIC, `linked_by` | `num_nonnulls = 1`; composite tenant FKs; unique per pair |
+| `asset_events` | `event_type`, `details` JSONB | append-only |
+| `asset_discovery_runs` / `_results` | `reference` (DSC-…), `source`, `scope`, counts · `outcome` NEW/MATCHED, `review_status` | **`CHECK (simulated)`**; found = new + matched; review state machine as a CHECK |
+| `vulnerabilities` | `external_id` (CVE-/SYN-), `cvss_score`, `severity`, `known_exploited`, `affected_types` | severity = CVSS band; unique per tenant |
+| `exposures` | `reference` (EXP-…), `kind`, `status`, `risk_score`, `risk_factors` JSONB, `due_at`, acceptance and resolution columns, `version` | one live exposure per asset and vulnerability (partial unique); closed ⇔ resolved with a note; accepted ⇔ until + who + why |
+| `exposure_events`, `exposure_scans` | history · `reference` (SCN-…), counts | append-only · **`CHECK (simulated)`** |
+| `report_definitions` | `reference` (RPT-…), `report_type`, `parameters` JSONB, `schedule`, `schedule_hour`, `schedule_day`, `next_run_at`, `shared`, `version` | schedule/day consistency; scheduled ⇔ next run; name unique per tenant |
+| `report_runs` | `reference` (REP-…), `trigger_type`, `status`, period, `result` JSONB snapshot, `error` | succeeded ⇔ result, failed ⇔ error; manual runs have a user |
+| `dashboards` | `widgets` JSONB (≤ 12), `shared`, `version` | name unique per owner |
+| `password_tokens` | `purpose` ACTIVATION/RESET, `token_hash` (SHA-256), `expires_at`, `used_at`, `revoked_at` | unique hash; used and revoked exclusive |
+| `roles` (extended) | `tenant_id` (NULL = system role), `version` | system codes unique; custom codes `CUSTOM_…` unique per tenant; trigger on `user_roles` refuses other tenants' roles |
+| `tenants` (extended) | `environment`, `password_min_length` (12–64), `operator`, `suspended_at`, `suspended_reason`, `version` | suspended ⇔ date + reason; the operator tenant is always ACTIVE |
+| `users` (extended) | `status` adds INVITED | |
+
 ## Dashboard metric definitions
 | Metric | Definition (tenant-scoped, UTC) |
 |---|---|

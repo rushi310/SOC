@@ -1,6 +1,6 @@
 # CyberSOC Enterprise: Architecture
 
-> Status: Batch 3. This document grows with each phase.
+> Status: Batch 7. This document grows with each phase.
 
 ## 1. System overview
 
@@ -105,8 +105,18 @@ com.cybersoc
 │   │                  IngestController (X-Ingest-Token), health scheduler
 │   ├── connector/     Connector SPI, ConnectorCatalog, SimulatedConnector(s) (SIMULATED only)
 │   └── simulator/     SimulatedConnectorRuntime (local profile only; feeds the ingestion pipeline)
-└── playbook/          Playbook, PlaybookRun, PlaybookRunStep, PlaybookDefinition (validation, templates),
-                       PlaybookExecutor (steps, approvals, retries), PlaybookService, PlaybookTriggers, PlaybookController
+├── playbook/          Playbook, PlaybookRun, PlaybookRunStep, PlaybookDefinition (validation, templates),
+│                      PlaybookExecutor (steps, approvals, retries), PlaybookService, PlaybookTriggers, PlaybookController
+├── asset/             Asset, AssetService (inventory, links, history), AssetAlertLinker (after commit), AssetDiscoveryService,
+│                      DiscoverySimulator (SIMULATED), AssetQueryRepository, AssetController        ── Batch 7
+├── exposure/          Exposure (workflow), Vulnerability, ExposureService (scans, rescoring), RiskScoring, SimulatedScanner,
+│                      ExposureMaintenance, ExposureQueryRepository, ExposureController
+├── report/            ReportType (catalogue), ReportEngine (SQL read model), ReportService (runs, schedules, exports,
+│                      dashboards), ReportSchedule, CsvExport, ReportRepository, ReportController (+ scheduler)
+├── tenant/            TenantDirectory (tenant state for other modules)
+└── admin/             AdminUserService, AdminRoleService, TenantAdminService (organisation, platform, system), GrantRules,
+                       AdminRepository, AdminController; auth/PasswordService + PasswordPolicy (one-time links)
+                       See ASSETS_REPORTS_AND_ADMINISTRATION.md
 ```
 
 Modules depend on `common` and `security`, and talk to each other through services (for example `auth` calls
@@ -186,4 +196,10 @@ returning DTO records directly.
 | ADR-33 | Connector secrets encrypted at the application layer (AES-GCM, id-bound) and write-only; ingest tokens hashed | A database dump exposes no usable secret; a token is useless after rotation |
 | ADR-34 | The simulators are replaced by a connector runtime that pushes through the real ingestion pipeline | The demo exercises the same mapping, validation, counters and alert path as production pushes |
 | ADR-35 | Playbook triggers listen to `AlertRaisedEvent` after commit; runs snapshot their steps; every attempt is stored | Alerts never depend on automation; history shows exactly what ran, with every retry |
+| ADR-36 | Assets publish `AssetChangedEvent`; the exposure module rescores in the same transaction | Risk always follows the inputs it depends on, and assets never depend on exposure (no cycle) |
+| ADR-37 | Risk scores are stored, explained and written with SQL | Sortable inventory and queues; every score shows its factors; background rescoring never turns an analyst's save into a version conflict |
+| ADR-38 | Discovery and scans are deterministic simulations behind real contracts (CHECK `simulated`, private ranges only) | Repeatable demos and tests; real scanners can replace the simulators without touching callers |
+| ADR-39 | Reports are immutable snapshots from a server-side catalogue gated by each type's data permission; scheduled runs check the owner's roles in the database | Reports never widen access; history and exports stay reproducible |
+| ADR-40 | Password links instead of e-mail: hashed, single-use, expiring tokens carried in the URL fragment | Activation and resets work without an e-mail provider, and the token never reaches logs or Referer headers |
+| ADR-41 | Administrators can only grant and manage what they hold; platform administration only from the operator tenant | Administration cannot be used for privilege escalation or cross-tenant access |
 | ADR-18 | Dev proxy keeps the browser `Host` (`changeOrigin: false`) | With `changeOrigin: true`, Spring saw same-origin POSTs as cross-origin and rejected them (403); mirrors how Nginx forwards `Host` |

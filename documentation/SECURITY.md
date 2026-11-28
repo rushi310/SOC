@@ -60,7 +60,7 @@ seconds ago and gets a plain 401 without burning the family; the browser cookie 
 HttpOnly cookie restores the session silently, or the app starts signed out.
 
 ## 3. Authorization model
-- **Roles** (8) bundle **permissions** (25: V2's 13 plus `containment.approve`, `investigations.manage`, `intel.manage`, `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage`, `integrations.read`, `integrations.manage`, `playbooks.read`, `playbooks.manage`, `playbooks.run`); users get permissions only through roles. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
+- **Roles** (8) bundle **permissions** (25: V2's 13 plus `containment.approve`, `investigations.manage`, `intel.manage`, `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage`, `integrations.read`, `integrations.manage`, `playbooks.read`, `playbooks.manage`, `playbooks.run`, and from Batch 7 `assets.read`, `assets.manage`, `exposures.read`, `exposures.manage`, `reports.read`, `reports.manage`, `roles.manage`, `tenant.manage`, `tenants.manage`, `system.read`: 35 in total); users get permissions only through roles. Organisations can add custom roles (`CUSTOM_…`) of their own; a trigger refuses assigning another tenant's role. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
 - Permissions travel in the JWT `perms` claim, so authorization needs no database call per request.
   **Trade-off:** a role change takes effect at the user's next refresh (≤ 15 minutes). Disabling a user takes effect
   at the next refresh too: the refresh is refused and the family revoked.
@@ -81,10 +81,11 @@ Batch 5 adds `DETECTION_RULE_*`, `DETECTION_TEST_CASE_*`, `HUNT_*`, `TELEMETRY_S
 `ALERT_RAISED` (alerts from hunts carry the user; alerts from the detection engine have no actor).
 Batch 6 adds `INTEGRATION_*` (configuration, enable/disable, health check, token rotation, and every connector action
 attempt as `INTEGRATION_ACTION_EXECUTED`) and `PLAYBOOK_*` (definitions, run start/end, approvals, cancel, retry).
-Secret values never appear in audit details: only the names of the secrets that changed.
+Batch 7 adds `ASSET_*`, `ASSET_DISCOVERY_*`, `EXPOSURE_*`, `VULNERABILITY_*`, `EXPOSURE_SCAN_RUN`, `REPORT_*` (including every generation and export), `DASHBOARD_*`, `USER_*`, `ROLE_*`, `TENANT_*`, `AUTH_ACCOUNT_ACTIVATED`, `AUTH_PASSWORD_RESET`, `AUTH_PASSWORD_CHANGED` and `AUDIT_EXPORTED`. Automatic asset links are recorded in the asset history, not the audit log.
+Secret values never appear in audit details: only the names of the secrets that changed. Password-link tokens are never audited or logged.
 Long values (request paths, user agents) are cut to their column size so an audit row is never lost; the full path of
 a denied request is kept in `details.path`. Each row carries tenant, actor, IP, user agent and the request
-`traceId`. Readable via `GET /api/v1/audit-logs` (`audit.read`), tenant-scoped.
+`traceId`. Readable via `GET /api/v1/audit-logs` (`audit.read`), tenant-scoped, with filters and a bounded, formula-safe CSV export (itself audited); the Administration → Audit log page uses it.
 
 ## 5. Secrets and local configuration
 | Value | Local development | Tests | Production |
@@ -112,6 +113,21 @@ associated data) and are write-only. Ingest tokens are 256-bit random values, sh
 approvals are four-eyes (the starter can never approve), templates are substituted but never evaluated, and alert
 triggers fire after commit within an hourly limit per playbook.
 
+### Administration and passwords
+- **Password links** (activation of invited users, resets issued by an administrator): 256-bit random tokens stored only
+  as SHA-256, single use, 72 h / 24 h, superseding earlier links, never logged or audited. The link carries the token in
+  the URL fragment, so it never reaches a server or a Referer header, and the page removes it from the address bar.
+  Inspection and use are rate limited per IP with one generic error. Setting a password revokes every session.
+- **Password policy**: the tenant's minimum length (12–64), at most 128 characters, at least four distinct characters,
+  never the e-mail name. Changing your own password requires the current one and signs out your other sessions.
+- **No privilege escalation**: administrators grant only permissions they hold (roles and custom roles), manage only
+  users whose permissions they all hold, cannot remove their own user administration or disable themselves, and cannot
+  remove an organisation's last platform owner.
+- **Tenants**: platform administration works only from the operator tenant and exposes tenant metadata, never business
+  data. A suspended tenant's sessions are revoked, and its sign-ins and refreshes are refused (`TENANT_SUSPENDED`).
+- **Reports** are generated only for holders of the report type's data permission; scheduled runs check the owner's
+  current roles in the database and fail closed. CSV exports neutralise spreadsheet formulas.
+
 ## 6. Simulated components
 | Component | Why simulated | Replaced in |
 |---|---|---|
@@ -120,7 +136,9 @@ triggers fire after commit within an hourly limit per playbook.
 | Containment **execution** (`containment_actions.simulated = true`; result text starts with "SIMULATED") | No EDR/firewall/IdP connector yet; the approval workflow itself is real | Phase 11 |
 | Indicator **enrichment** (providers `SIM-*`; results stored with `simulated = true`, summaries start with "SIMULATED") | No authorised external intelligence feeds yet; scoring and history are real | Phase 11 |
 | **Telemetry** (ingested from simulated connectors, seed `R__07`; `telemetry_events.simulated`, enforced by a CHECK) | No authorised log sources yet; the query language, hunts, rules and engine are real | Phase 11 |
-| Demo users and data (`db/seed`, `@cybersoc.example`) | Synthetic demo data, never loaded in `prod` | n/a |
+| Asset **discovery** and vulnerability **scans** (`simulated` columns enforced by CHECKs; private ranges only; deterministic results) and the synthetic `SYN-` catalogue | No authorised scanners or feeds; inventory, workflow and risk scoring are real | After approval |
+| Delivery of password links and scheduled reports (handed over or stored; nothing is e-mailed) | No e-mail provider | After a provider is chosen |
+| Demo users and data (`db/seed`, `@cybersoc.example`, `@northwind.example`) | Synthetic demo data, never loaded in `prod` | n/a |
 
 ## 7. Open items (scheduled)
 | Item | Phase |
@@ -128,7 +146,8 @@ triggers fire after commit within an hourly limit per playbook.
 | Detection engine, playbook retries and the connector runtime run on one instance; several replicas need a scheduler lock (e.g. ShedLock) | 15 |
 | Per-token rate limiting of the ingest endpoint; rotation of `CONNECTOR_SECRET_KEY` | 15 |
 | Rate limiter is in-memory per instance; move to Redis/ingress when running several replicas | 15 |
-| Forgot/reset password, registration, account activation (need e-mail delivery) | 13 |
+| Self-service "forgot password" by e-mail (admin-issued links and invitations exist since Batch 7) | After an e-mail provider |
+| Immediate effect of role changes and suspensions on access tokens (today ≤ 15 minutes; refresh is refused at once) | 14 |
 | Content-Security-Policy for the SPA (set by Nginx) and HSTS at the TLS terminator | 15 |
 | Restrict `/actuator/prometheus` to the monitoring network (currently requires authentication, so it cannot be scraped yet) | 15 |
 | Key rotation for `JWT_SECRET` (support two verification keys during rollover) | 14 |

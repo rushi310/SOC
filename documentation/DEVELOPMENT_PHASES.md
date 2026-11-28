@@ -10,8 +10,8 @@ updated docs, a completion report and a stop for review.
 | 3 | 4 + 5 | Alert Operations (server-side queue, details, assignment, status workflow, escalation); Incident Management (lifecycle, tasks, evidence, containment approval) | ✅ Approved, committed |
 | 4 | 6 + 7 | Investigation Workspace (links, observables, relationships, evidence, notes, verdicts); Threat Intelligence (IOCs, scoring, simulated enrichment, actors, campaigns, reports) | ✅ Approved, committed |
 | 5 | 8 + 9 | Threat Hunting (saved hunts, runs with snapshots, findings → alerts/investigations/rules, dashboard); Detection Engineering (versioned rules, tests and backtests, deploy gate, engine, ATT&CK coverage) | ✅ Approved, committed |
-| 6 | 10 + 11 | Automation & Playbooks (steps, approvals, retries, history, alert triggers); Integrations (simulated connector framework, secrets, health, ingestion; replaces the generators) | ✅ Done (awaiting review) |
-| 7 | 12 + 13 | Assets & Exposure; Reports & Administration (incl. password reset, user/role admin, audit UI) | Next |
+| 6 | 10 + 11 | Automation & Playbooks (steps, approvals, retries, history, alert triggers); Integrations (simulated connector framework, secrets, health, ingestion; replaces the generators) | ✅ Approved, committed |
+| 7 | 12 + 13 | Asset inventory, discovery (simulated), exposure and risk; Reports, schedules, exports, dashboards; user, role, tenant and system administration, password links, audit UI | ✅ Done (awaiting review) |
 | 8 | 14 + 15 | Testing & security hardening; Docker, CI/CD, Kubernetes, AWS, monitoring | |
 | 9 | 16 | Documentation & portfolio | |
 
@@ -118,13 +118,55 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 ### Known issues / not in scope
 | Item | Plan |
 |---|---|
-| Environment selector in the topbar is display-only | Phase 13 |
-| Forgot/reset password, registration, activation | Phase 13 (needs e-mail delivery) |
+| Environment selector in the topbar is display-only | Done in Batch 7: organisation name and environment label from the tenant settings |
+| Forgot/reset password, registration, activation | Batch 7: invitations and admin-issued one-time links; self-service by e-mail still needs a provider |
 | In-memory login rate limiter (per instance) | Phase 15 |
 | Prod initial bundle 690 kB (> 500 kB budget) | Phase 14 (alert-list SCSS warning fixed in Batch 3) |
 | Demo data ages: "last 24 h" KPIs rely on the simulator once seed data is older than a day | `docker compose down -v` re-seeds fresh data |
 
 ---
+
+## Batch 7: Phase 12 (Assets & Exposure) + Phase 13 (Reports & Administration)
+
+Design (modules, data model, risk formula, workflows, report catalogue, password links, privilege rules, permission
+matrix, API, Angular): [ASSETS_REPORTS_AND_ADMINISTRATION.md](ASSETS_REPORTS_AND_ADMINISTRATION.md).
+
+### Delivered
+| Area | What |
+|---|---|
+| Schema | V12: managed asset inventory (reference, ownership, classification, environment, exposure, tags, risk, version), links to alerts/incidents/investigations, history, SIMULATED discovery runs and results; V13: vulnerability catalogue, exposures with workflow, history and SIMULATED scans; V14: report definitions with schedules, run snapshots, dashboards; V15: invited users, password tokens, tenant-scoped custom roles (trigger-guarded), tenant settings, operator flag and suspension; ten new permissions |
+| Assets | Search, facets, create/edit/retire/reactivate, history, links (manual, automatic from alert IPs, suggestions), "Affected assets" on alert/incident/investigation pages, discovery over private ranges with review |
+| Exposure | Catalogue (CVSS bands), exposures and remediation workflow (assign, remediate, false positive, bounded risk acceptance with expiry, reopen), SLA due dates, explainable risk scores for exposures and assets, SIMULATED scans, dashboard |
+| Reports | Six report types gated by their data permission, snapshots, CSV (formula-safe) and JSON exports, UTC schedules run for the owner with their current access, dashboards with live widgets |
+| Administration | Users (invite, one-time activation/reset links, roles, disable/enable, unlock, sign out everywhere), own password change, password policy, privilege-escalation rules, custom roles, organisation settings, platform tenants (operator only; suspension blocks sign-in), system status, audit log search and export |
+| Angular | Assets, Exposure, Reports, Administration, account and set-password pages; organisation and environment in the top bar and sidebar; placeholders removed |
+| Audit and isolation | Every change, generation, export, link issue and suspension is audited; a cross-feature IT checks 16 new endpoints return 404 across tenants |
+
+### Batch 7 verification (browser)
+1. Start everything as in the README. The first start applies V12–V15 and the `R__12`–`R__15` seeds. About 20 s
+   later the maintenance job scores every asset, and within a minute *Daily critical alerts* runs on its schedule.
+2. Sign in as `manager@cybersoc.example` → **Assets**: facets and the risk-sorted inventory; the top bar shows
+   *Enterprise SOC (Demo) · Demo*. Search `fin-ws` → *fin-ws-042*: risk with factors, the beaconing investigation,
+   its alerts and incident, suggestions and history.
+3. **Discovery** → *DSC-…* → select *printer-fin-01* → **Add 1 to inventory**. Start a run over `8.8.8.0/24`: refused
+   (private ranges only).
+4. **Exposure** → **Scan all assets (simulated)**: findings are seen again, with no duplicates. Open the
+   *web-portal-01* remote-code-execution exposure → **Accept risk** for 120 days: refused (critical exposures: at most
+   90 days); 20 days: accepted. Open an alert linked to fin-ws-042: **Affected assets** lists the workstation.
+5. **Reports** → *Weekly SOC performance* → **Generate now** → **CSV**. **Dashboards** → *SOC manager overview*. As
+   `tier1@cybersoc.example`, the audit widget says there is no access and *Audit activity review* (private) is not
+   listed.
+6. Sign in as `owner@cybersoc.example` → **Administration → Users → Invite user** → copy the activation link → sign
+   out and open it → set a password → sign in as the new user; the link does not work twice. **Your account** changes
+   the password.
+7. **Organisation**: settings and both organisations. Suspend *Northwind Labs (Demo)* → `owner@northwind.example`
+   (demo password) cannot sign in; reactivate. Signed in as the Northwind owner you only ever see Northwind's three
+   assets and alerts.
+8. **System**: migrations up to 15 and the background jobs. **Audit log** → action *TENANT_SUSPENDED* → expand the row.
+   As `auditor@cybersoc.example`, Administration opens on System and `/administration/users` is denied.
+
+### Known issues / not in scope
+See [ASSETS_REPORTS_AND_ADMINISTRATION.md §9](ASSETS_REPORTS_AND_ADMINISTRATION.md#9-not-in-scope-scheduled).
 
 ## Batch 6: Phase 10 (Automation & Playbooks) + Phase 11 (Integrations)
 

@@ -137,6 +137,20 @@ Full contracts, connector catalog, playbook model and the permission matrix:
 | `/playbooks` | `GET` · `POST` · `GET|PATCH /{id}` · `POST /{id}/activate|disable` · `POST /{id}/runs` |
 | `/playbook-runs` | `GET` (`playbookId`, `alertId`, `status`) · `GET /{id}` · `POST /{id}/steps/{stepId}/approve|reject` · `POST /{id}/cancel|retry` |
 
+## Assets, exposure, reports and administration (Batch 7)
+
+Full contracts, workflows, risk formula, report catalogue and the permission matrix:
+[ASSETS_REPORTS_AND_ADMINISTRATION.md](ASSETS_REPORTS_AND_ADMINISTRATION.md#7-api).
+
+| Resource | Endpoints |
+|---|---|
+| `/assets` | `GET` search · `GET /facets` · `POST` · `GET|PUT /{id}` · `POST /{id}/retire|reactivate` · `GET /{id}/history|relations` · `POST /{id}/links` · `DELETE /{id}/links/{linkId}` · `GET /related` |
+| `/asset-discovery/runs` | `GET` · `POST` (SIMULATED) · `GET /{id}` · `POST /{id}/review` |
+| `/exposures`, `/vulnerabilities`, `/exposure-scans` | queue, dashboard, workflow actions, history, asset risk · catalogue · SIMULATED scans |
+| `/report-types`, `/reports`, `/report-runs`, `/dashboards` | catalogue · definitions and generation · snapshots and CSV/JSON export · dashboards and live data |
+| `/auth/password-reset[/inspect]`, `/auth/password` | one-time links (public, rate limited) · change your password |
+| `/tenant`, `/admin/**`, `/audit-logs` | organisation · users, roles, permissions, settings, tenants, system · audit search, actions, export |
+
 ## System
 | Method | Path | Auth | Description |
 |---|---|---|---|
