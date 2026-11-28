@@ -162,7 +162,9 @@ export class OrganisationComponent implements OnInit, OnDestroy {
           <div class="dash-grid">
             <div class="cs-card"><div class="cs-card-header"><h3>Background jobs</h3></div>
               <ul class="plain-rows"><li *ngFor="let j of s.jobs"><span>{{ j.name }}</span>
-                <small><span class="cs-status" [attr.data-status]="j.enabled ? 'HEALTH_HEALTHY' : 'HEALTH_DISABLED'">{{ j.enabled ? 'Enabled' : 'Off' }}</span> · {{ j.schedule }}</small></li></ul></div>
+                <small><span class="cs-status" [attr.data-status]="j.enabled ? 'HEALTH_HEALTHY' : 'HEALTH_DISABLED'">{{ j.enabled ? 'Enabled' : 'Off' }}</span> · {{ j.schedule }}<ng-container *ngIf="j.lastFinishedAt">
+                  · last run {{ j.lastFinishedAt | date: 'dd MMM, HH:mm:ss' }} {{ j.lastOutcome === 'FAILED' ? '(failed)' : '' }}
+                  on {{ j.lastInstance }}</ng-container></small></li></ul></div>
             <div class="cs-card"><div class="cs-card-header"><h3>Your organisation's data</h3></div>
               <ul class="plain-rows"><li *ngFor="let e of entries(s.tenantData)"><span>{{ e[0] | enumLabel }}</span><small>{{ e[1] | number }}</small></li></ul>
               <p class="section-title">Integrations (all SIMULATED)</p>

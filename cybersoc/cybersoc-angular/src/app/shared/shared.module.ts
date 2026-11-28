@@ -5,23 +5,13 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { RouterModule } from '@angular/router';
 
-import { ForbiddenComponent } from './components/forbidden/forbidden.component';
 import { StateMessageComponent } from './components/state-message/state-message.component';
-import { HasPermissionDirective } from './directives/has-permission.directive';
-import { EnumLabelPipe } from './pipes/enum-label.pipe';
-import { MinutesDurationPipe } from './pipes/minutes-duration.pipe';
+import { ShellUiModule } from './shell-ui.module';
 
-/** Stateless, reusable UI. Imported by feature modules and the layout. */
+/** Stateless, reusable UI for feature modules (lazy). The shell uses the Material-free ShellUiModule instead. */
 @NgModule({
-  declarations: [HasPermissionDirective, StateMessageComponent, ForbiddenComponent, MinutesDurationPipe, EnumLabelPipe],
-  imports: [CommonModule, RouterModule, MatIconModule, MatButtonModule, MatProgressSpinnerModule],
-  exports: [
-    CommonModule,
-    HasPermissionDirective,
-    StateMessageComponent,
-    ForbiddenComponent,
-    MinutesDurationPipe,
-    EnumLabelPipe
-  ]
+  declarations: [StateMessageComponent],
+  imports: [CommonModule, RouterModule, MatIconModule, MatButtonModule, MatProgressSpinnerModule, ShellUiModule],
+  exports: [CommonModule, ShellUiModule, StateMessageComponent]
 })
 export class SharedModule {}

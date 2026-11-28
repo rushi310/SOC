@@ -59,7 +59,24 @@ $cs-theme: mat.define-dark-theme((
 ));
 
 @include mat.core();
-@include mat.all-component-themes($cs-theme);
+// Only the components the app uses (all-component-themes added ~40 kB of unused CSS to the initial bundle).
+// Add the matching *-theme mixin when a new Material module is introduced.
+@include mat.core-theme($cs-theme);
+@include mat.button-theme($cs-theme);
+@include mat.card-theme($cs-theme);
+@include mat.checkbox-theme($cs-theme);
+@include mat.divider-theme($cs-theme);
+@include mat.form-field-theme($cs-theme);
+@include mat.icon-theme($cs-theme);
+@include mat.input-theme($cs-theme);
+@include mat.menu-theme($cs-theme);
+@include mat.paginator-theme($cs-theme);
+@include mat.progress-spinner-theme($cs-theme);
+@include mat.select-theme($cs-theme);
+@include mat.sort-theme($cs-theme);
+@include mat.table-theme($cs-theme);
+@include mat.tabs-theme($cs-theme);
+@include mat.tooltip-theme($cs-theme);
 
 /* Material's dark theme uses grey surfaces; align them with the navy palette. */
 .mat-table,
@@ -599,4 +616,25 @@ a.kpi:hover { border-color: var(--cs-accent); }
 .topbar .status-dot[data-environment='STAGING'], .topbar .status-dot[data-environment='DEVELOPMENT'] { background: #fbbf24; }
 .topbar .status-dot[data-environment='DEMO'] { background: #60a5fa; }
 @media (max-width: 720px) { .topbar .tenant-name { display: none; } }
+/* Shell primitives without Angular Material (the shell is in the initial bundle; see LayoutModule). */
+.cs-icon { font-family: 'Material Icons'; font-weight: normal; font-style: normal; font-size: 24px; line-height: 1; width: 1em; height: 1em;
+  display: inline-block; overflow: hidden; flex-shrink: 0; letter-spacing: normal; text-transform: none; white-space: nowrap;
+  word-wrap: normal; direction: ltr; font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; user-select: none; }
+.cs-plain-button, .cs-plain-icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; background: none;
+  border: 0; border-radius: 4px; color: inherit; font: inherit; cursor: pointer; text-decoration: none; }
+.cs-plain-button { min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+.cs-plain-button.outlined { border: 1px solid var(--cs-border); color: #36c5f0; }
+.cs-plain-icon-button { width: 40px; height: 40px; border-radius: 50%; }
+.cs-plain-button:hover, .cs-plain-icon-button:hover { background: rgba(255, 255, 255, 0.06); }
+.cs-plain-button:focus-visible, .cs-plain-icon-button:focus-visible { outline: 2px solid #36c5f0; outline-offset: 2px; }
+/* Profile menu (plain disclosure; see TopbarComponent) */
+.topbar .profile { position: relative; }
+.topbar .profile-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 1000; min-width: 220px; padding: 4px 0;
+  background: var(--cs-surface-elevated); border: 1px solid var(--cs-border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.topbar .profile-menu .profile-summary { border-bottom: 1px solid var(--cs-border); margin-bottom: 4px; }
+.topbar .profile-menu-item { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 16px; box-sizing: border-box;
+  background: none; border: 0; color: var(--cs-text); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; text-align: left; }
+.topbar .profile-menu-item:hover, .topbar .profile-menu-item:focus-visible { background: rgba(255, 255, 255, 0.06); outline: none; }
+.topbar .profile-menu-item[disabled] { opacity: 0.5; cursor: default; }
+.topbar .profile-menu-item .cs-icon { color: var(--cs-text-muted); }
 .reason-input { width: 140px; padding: 4px 6px; border: 1px solid #25344a; border-radius: 4px; background: transparent; color: inherit; }

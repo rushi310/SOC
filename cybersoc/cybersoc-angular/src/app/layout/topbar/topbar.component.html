@@ -2,12 +2,12 @@
 
     <!-- Left: mobile menu + breadcrumb -->
     <div class="topbar-left">
-        <button mat-icon-button class="menu-button" type="button" aria-label="Open navigation" (click)="menuToggle.emit()">
-            <mat-icon>menu</mat-icon>
+        <button class="menu-button cs-plain-icon-button" type="button" aria-label="Open navigation" (click)="menuToggle.emit()">
+            <span class="cs-icon" aria-hidden="true">menu</span>
         </button>
         <nav aria-label="Breadcrumb" class="breadcrumb">
             <span class="breadcrumb-parent">CyberSOC</span>
-            <mat-icon class="breadcrumb-arrow">chevron_right</mat-icon>
+            <span class="cs-icon breadcrumb-arrow" aria-hidden="true">chevron_right</span>
             <span class="breadcrumb-current" aria-current="page">{{ breadcrumb$ | async }}</span>
         </nav>
     </div>
@@ -16,36 +16,37 @@
     <div class="topbar-right">
 
         <!-- The signed-in user's organisation and its environment label (set by an administrator). -->
-        <div class="environment-button" *ngIf="tenant$ | async as tenant" [matTooltip]="'Organisation: ' + tenant.name">
+        <div class="environment-button" *ngIf="tenant$ | async as tenant" [title]="'Organisation: ' + tenant.name">
             <span class="status-dot" [attr.data-environment]="tenant.environment"></span>
             <span class="tenant-name">{{ tenant.name }}</span>
             <span class="environment-label">{{ tenant.environment | enumLabel }}</span>
         </div>
 
-        <ng-container *ngIf="user$ | async as user">
-            <button mat-button class="profile-button" [matMenuTriggerFor]="profileMenu" aria-label="User menu">
-                <mat-icon class="profile-icon">account_circle</mat-icon>
+        <!-- Lightweight disclosure menu (no overlay/menu module in the initial bundle). -->
+        <div class="profile" *ngIf="user$ | async as user">
+            <button class="profile-button cs-plain-button" type="button" aria-label="User menu" aria-haspopup="menu"
+                    aria-controls="profile-menu" [attr.aria-expanded]="menuOpen" (click)="toggleMenu()">
+                <span class="cs-icon profile-icon" aria-hidden="true">account_circle</span>
                 <span class="profile-name">{{ user.displayName }}</span>
-                <mat-icon class="profile-arrow">expand_more</mat-icon>
+                <span class="cs-icon profile-arrow" aria-hidden="true">expand_more</span>
             </button>
 
-            <mat-menu #profileMenu="matMenu">
-                <div class="profile-summary" mat-menu-item disabled>
+            <div id="profile-menu" class="profile-menu" role="menu" *ngIf="menuOpen">
+                <div class="profile-summary" role="presentation">
                     <strong>{{ user.displayName }}</strong>
                     <small>{{ user.email }}</small>
                     <small class="role">{{ roleLabel(user) }}</small>
                 </div>
-                <mat-divider></mat-divider>
-                <a mat-menu-item routerLink="/account">
-                    <mat-icon>manage_accounts</mat-icon>
+                <a class="profile-menu-item" role="menuitem" routerLink="/account" (click)="closeMenu()">
+                    <span class="cs-icon" aria-hidden="true">manage_accounts</span>
                     Your account
                 </a>
-                <button mat-menu-item (click)="logout()" [disabled]="signingOut">
-                    <mat-icon>logout</mat-icon>
+                <button class="profile-menu-item" role="menuitem" type="button" (click)="logout()" [disabled]="signingOut">
+                    <span class="cs-icon" aria-hidden="true">logout</span>
                     Sign out
                 </button>
-            </mat-menu>
-        </ng-container>
+            </div>
+        </div>
 
     </div>
 </header>

@@ -1,9 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
@@ -24,8 +21,7 @@ describe('TopbarComponent', () => {
     auth = new FakeAuthService();
     await TestBed.configureTestingModule({
       declarations: [TopbarComponent],
-      imports: [RouterTestingModule, MatMenuModule, MatIconModule, MatButtonModule, MatDividerModule,
-        MatTooltipModule, NoopAnimationsModule, HttpClientTestingModule, SharedModule],
+      imports: [RouterTestingModule, MatIconModule, MatButtonModule, NoopAnimationsModule, HttpClientTestingModule, SharedModule],
       providers: [{ provide: AuthService, useValue: auth }]
     }).compileComponents();
     fixture = TestBed.createComponent(TopbarComponent);
@@ -79,5 +75,26 @@ describe('TopbarComponent', () => {
     (fixture.nativeElement.querySelector('.menu-button') as HTMLButtonElement).click();
 
     expect(toggled).toBeTrue();
+  });
+
+  it('opens the profile menu, and closes it on Escape or a click outside', () => {
+    auth.signIn(makeUser());
+    fixture.detectChanges();
+    const trigger = fixture.nativeElement.querySelector('.profile-button') as HTMLButtonElement;
+
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(fixture.nativeElement.querySelector('[role="menu"]').textContent).toContain('Sign out');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+
+    trigger.click();
+    fixture.detectChanges();
+    document.body.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
   });
 });

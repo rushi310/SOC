@@ -95,7 +95,9 @@ export interface SystemStatus {
   database: string;
   databaseSizeBytes: number;
   migrations: { version: string; description: string; type: string; installedOn: string; success: boolean }[];
-  jobs: { name: string; property: string; enabled: boolean; schedule: string }[];
+  /** Last run comes from the job's cluster lease: whichever API replica ran it. */
+  jobs: { name: string; property: string; enabled: boolean; schedule: string; lastFinishedAt: string | null;
+    lastOutcome: 'SUCCEEDED' | 'FAILED' | null; lastInstance: string | null }[];
   tenantData: Record<string, number>;
   integrationHealth: Record<string, number>;
 }

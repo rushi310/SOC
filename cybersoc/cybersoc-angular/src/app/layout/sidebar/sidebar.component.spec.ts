@@ -13,7 +13,7 @@ describe('SidebarComponent', () => {
   let auth: FakeAuthService;
 
   const labels = () =>
-    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.nav-item span')).map((e) => e.textContent?.trim());
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.nav-item span:not(.cs-icon)')).map((e) => e.textContent?.trim());
 
   beforeEach(async () => {
     auth = new FakeAuthService();
