@@ -8,6 +8,7 @@ import com.cybersoc.common.exception.ResourceNotFoundException;
 import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.SecurityProperties;
+import com.cybersoc.security.SessionGuard;
 import com.cybersoc.tenant.TenantDirectory;
 import com.cybersoc.user.User;
 import com.cybersoc.user.UserRepository;
@@ -46,13 +47,15 @@ public class AuthService {
     private final SecurityProperties properties;
     private final Clock clock;
     private final TenantDirectory tenants;
+    private final SessionGuard sessionGuard;
     /** Compared against when the account is unknown, so response time does not reveal whether it exists. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, RefreshSessionRepository sessions, TokenService tokens,
                        PasswordEncoder passwordEncoder, AuditService audit, SecurityProperties properties, Clock clock,
-                       TenantDirectory tenants) {
+                       TenantDirectory tenants, SessionGuard sessionGuard) {
         this.tenants = tenants;
+        this.sessionGuard = sessionGuard;
         this.users = users;
         this.sessions = sessions;
         this.tokens = tokens;
@@ -124,6 +127,8 @@ public class AuthService {
                 // now suspect). Kill the whole login family; the real user simply signs in again.
                 int revoked = sessions.revokeFamily(current.getFamilyId(), now,
                         RefreshSession.RevocationReason.REUSE_DETECTED);
+                // A stolen refresh token may already have minted access tokens: end those as well.
+                sessionGuard.invalidateUser(current.getUserId());
                 log.warn("Refresh token reuse detected for user {} (family {}, {} sessions revoked)",
                         current.getUserId(), current.getFamilyId(), revoked);
                 users.findById(current.getUserId()).ifPresent(u -> audit.record(new AuditEvent(
@@ -170,6 +175,8 @@ public class AuthService {
                 .filter(session -> !session.isRevoked())
                 .ifPresent(session -> {
                     session.revoke(now, RefreshSession.RevocationReason.LOGOUT, null);
+                    // The signed-out tab's access token must not outlive the session; other devices refresh once.
+                    sessionGuard.invalidateUser(session.getUserId());
                     users.findById(session.getUserId()).ifPresent(u -> audit.record(new AuditEvent(
                             u.getTenantId(), u.getId(), u.getEmail(), AuditEvent.Actions.LOGOUT, Outcome.SUCCESS,
                             "refresh_session_family", session.getFamilyId().toString(), client, Map.of())));

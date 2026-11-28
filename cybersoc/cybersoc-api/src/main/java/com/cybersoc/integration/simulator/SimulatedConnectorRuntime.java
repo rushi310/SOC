@@ -1,5 +1,6 @@
 package com.cybersoc.integration.simulator;
 
+import com.cybersoc.common.scheduling.JobLocks;
 import com.cybersoc.common.exception.BusinessException;
 import com.cybersoc.integration.IngestionService;
 import com.cybersoc.integration.IntegrationRuntimeView;
@@ -41,10 +42,16 @@ public class SimulatedConnectorRuntime {
     private final TelemetryService telemetry;
     private final Clock clock;
     private final String tenantSlug;
+    private final JobLocks locks;
+    private final Duration interval;
 
+    @SuppressWarnings("java:S107")
     public SimulatedConnectorRuntime(IntegrationRuntimeView view, ConnectorCatalog catalog, IngestionService ingestion,
                                      TelemetryService telemetry, Clock clock,
-                                     @Value("${cybersoc.simulator.tenant-slug:enterprise-soc}") String tenantSlug) {
+                                     @Value("${cybersoc.simulator.tenant-slug:enterprise-soc}") String tenantSlug,
+                                     JobLocks locks, @Value("${cybersoc.simulator.interval-ms:15000}") long intervalMs) {
+        this.locks = locks;
+        this.interval = Duration.ofMillis(intervalMs);
         this.view = view;
         this.catalog = catalog;
         this.ingestion = ingestion;
@@ -57,6 +64,11 @@ public class SimulatedConnectorRuntime {
     @Scheduled(initialDelayString = "${cybersoc.simulator.initial-delay-ms:5000}",
                fixedDelayString = "${cybersoc.simulator.interval-ms:15000}")
     public void tick() {
+        // Several replicas must not each generate a batch of synthetic events.
+        locks.runExclusive("simulated-connectors", Duration.ofMinutes(2), interval.multipliedBy(9).dividedBy(10), this::generate);
+    }
+
+    private void generate() {
         Instant now = clock.instant();
         for (RuntimeIntegration integration : view.enabledIntegrations(tenantSlug)) {
             if ("OUTAGE".equals(integration.context().setting("failureMode", "NONE"))) {
@@ -78,8 +90,10 @@ public class SimulatedConnectorRuntime {
 
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1H")
     public void purge() {
-        Instant now = clock.instant();
-        view.tenantId(tenantSlug).ifPresent(tenantId -> telemetry.purge(tenantId, now.minus(TELEMETRY_RETENTION)));
-        view.purgeBatches(now.minus(BATCH_RETENTION));
+        locks.runExclusive("simulated-telemetry-purge", Duration.ofMinutes(30), Duration.ofMinutes(50), () -> {
+            Instant now = clock.instant();
+            view.tenantId(tenantSlug).ifPresent(tenantId -> telemetry.purge(tenantId, now.minus(TELEMETRY_RETENTION)));
+            view.purgeBatches(now.minus(BATCH_RETENTION));
+        });
     }
 }

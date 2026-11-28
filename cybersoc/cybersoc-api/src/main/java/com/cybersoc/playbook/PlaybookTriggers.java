@@ -1,5 +1,8 @@
 package com.cybersoc.playbook;
 
+import com.cybersoc.common.scheduling.JobLocks;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import com.cybersoc.alert.AlertService.AlertRaisedEvent;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -31,14 +34,20 @@ class PlaybookTriggers {
     static class RetryScheduler {
 
         private final PlaybookService playbooks;
+        private final JobLocks locks;
+        private final Duration interval;
 
-        RetryScheduler(PlaybookService playbooks) {
+        RetryScheduler(PlaybookService playbooks, JobLocks locks,
+                       @Value("${cybersoc.playbooks.scheduler.interval-ms:10000}") long intervalMs) {
             this.playbooks = playbooks;
+            this.locks = locks;
+            this.interval = Duration.ofMillis(intervalMs);
         }
 
         @Scheduled(initialDelayString = "PT10S", fixedDelayString = "${cybersoc.playbooks.scheduler.interval-ms:10000}")
         void run() {
-            playbooks.processDue();
+            locks.runExclusive("playbook-retries", Duration.ofMinutes(5), interval.multipliedBy(9).dividedBy(10),
+                    playbooks::processDue);
         }
     }
 }

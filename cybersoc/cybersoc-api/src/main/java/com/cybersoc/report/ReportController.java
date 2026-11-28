@@ -1,5 +1,8 @@
 package com.cybersoc.report;
 
+import com.cybersoc.common.scheduling.JobLocks;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import com.cybersoc.report.ReportDtos.DashboardData;
 import com.cybersoc.report.ReportDtos.DashboardDetail;
 import com.cybersoc.report.ReportDtos.DashboardRequest;
@@ -163,14 +166,20 @@ public class ReportController {
     static class ReportScheduler {
 
         private final ReportService reports;
+        private final JobLocks locks;
+        private final Duration interval;
 
-        ReportScheduler(ReportService reports) {
+        ReportScheduler(ReportService reports, JobLocks locks,
+                        @Value("${cybersoc.reports.scheduler.interval-ms:60000}") long intervalMs) {
             this.reports = reports;
+            this.locks = locks;
+            this.interval = Duration.ofMillis(intervalMs);
         }
 
         @Scheduled(initialDelayString = "PT30S", fixedDelayString = "${cybersoc.reports.scheduler.interval-ms:60000}")
         void run() {
-            reports.runDue();
+            // runDue() also claims each definition with FOR UPDATE SKIP LOCKED, so an overlap stays correct.
+            locks.runExclusive("report-scheduler", Duration.ofMinutes(10), interval.multipliedBy(9).dividedBy(10), reports::runDue);
         }
     }
 }

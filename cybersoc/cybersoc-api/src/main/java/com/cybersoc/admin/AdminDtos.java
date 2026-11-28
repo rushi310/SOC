@@ -89,7 +89,9 @@ public final class AdminDtos {
 
     public record Migration(String version, String description, String type, Instant installedOn, boolean success) {}
 
-    public record Job(String name, String property, boolean enabled, String schedule) {}
+    /** A background job; the last run comes from its cluster lease (any replica), null if it never ran. */
+    public record Job(String name, String property, boolean enabled, String schedule, Instant lastFinishedAt,
+                      String lastOutcome, String lastInstance) {}
 
     public record SystemStatus(String application, String version, String javaVersion, List<String> profiles,
                                Instant startedAt, long uptimeSeconds, String database, long databaseSizeBytes,

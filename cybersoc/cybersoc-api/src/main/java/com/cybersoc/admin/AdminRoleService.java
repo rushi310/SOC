@@ -1,5 +1,6 @@
 package com.cybersoc.admin;
 
+import com.cybersoc.security.SessionGuard;
 import com.cybersoc.admin.AdminDtos.PermissionView;
 import com.cybersoc.admin.AdminDtos.RoleRequest;
 import com.cybersoc.admin.AdminDtos.RoleView;
@@ -36,7 +37,11 @@ public class AdminRoleService {
     private final CurrentUserProvider currentUser;
     private final Clock clock;
 
-    public AdminRoleService(AdminRepository repository, AuditService audit, CurrentUserProvider currentUser, Clock clock) {
+    private final SessionGuard sessionGuard;
+
+    public AdminRoleService(AdminRepository repository, AuditService audit, CurrentUserProvider currentUser, Clock clock,
+                            SessionGuard sessionGuard) {
+        this.sessionGuard = sessionGuard;
         this.repository = repository;
         this.audit = audit;
         this.currentUser = currentUser;
@@ -94,6 +99,7 @@ public class AdminRoleService {
                     "This record was changed by someone else. Reload it and try again.");
         }
         repository.setRolePermissions(id, permissions);
+        sessionGuard.invalidateRoleHolders(id); // every holder gets the new permissions on their next request
         record(caller, "ROLE_UPDATED", id, Map.of("code", role.code(), "from", role.permissions(), "to", List.copyOf(permissions)));
         return detail(id);
     }

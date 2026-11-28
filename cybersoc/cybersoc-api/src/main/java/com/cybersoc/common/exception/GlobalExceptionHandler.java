@@ -128,6 +128,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        // A chunked body that crossed RequestSizeLimitFilter's limit while Jackson was reading it.
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof com.cybersoc.common.web.RequestSizeLimitFilter.PayloadTooLargeException tooLarge) {
+                return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(ProblemDetailFactory.create(
+                        HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", tooLarge.getMessage()));
+            }
+        }
         return ResponseEntity.badRequest().body(ProblemDetailFactory.create(
                 HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "The request body could not be read."));
     }

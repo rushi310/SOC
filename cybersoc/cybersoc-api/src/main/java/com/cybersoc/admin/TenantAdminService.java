@@ -1,5 +1,7 @@
 package com.cybersoc.admin;
 
+import com.cybersoc.common.scheduling.JobLocks;
+import com.cybersoc.security.SessionGuard;
 import com.cybersoc.admin.AdminDtos.CreateTenantRequest;
 import com.cybersoc.admin.AdminDtos.CreatedTenant;
 import com.cybersoc.admin.AdminDtos.CurrentTenant;
@@ -60,11 +62,16 @@ public class TenantAdminService {
     private final Environment environment;
     private final String version;
     private final Clock clock;
+    private final SessionGuard sessionGuard;
+    private final JobLocks jobLocks;
 
     @SuppressWarnings("java:S107")
     public TenantAdminService(AdminRepository repository, TenantDirectory tenants, UserRepository users, PasswordService passwords,
                               PasswordEncoder encoder, AuditService audit, CurrentUserProvider currentUser,
-                              Environment environment, ObjectProvider<BuildProperties> build, Clock clock) {
+                              Environment environment, ObjectProvider<BuildProperties> build, Clock clock,
+                              SessionGuard sessionGuard, JobLocks jobLocks) {
+        this.sessionGuard = sessionGuard;
+        this.jobLocks = jobLocks;
         this.repository = repository;
         this.tenants = tenants;
         this.users = users;
@@ -157,6 +164,7 @@ public class TenantAdminService {
             throw conflict();
         }
         int revoked = repository.revokeTenantSessions(id);
+        sessionGuard.invalidateTenant(id); // access tokens stop working now, not when they expire
         record(caller, caller.tenantId(), "TENANT_SUSPENDED", id, Map.of("slug", t.slug(), "reason", reason.trim(),
                 "revokedSessions", revoked));
         // The suspended organisation's own audit trail records it too.
@@ -187,13 +195,17 @@ public class TenantAdminService {
     public SystemStatus system() {
         UUID tenantId = currentUser.require().tenantId();
         long uptime = ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
+        Map<String, JobLocks.JobState> leases = new HashMap<>();
+        jobLocks.states().forEach(s -> leases.put(s.name(), s));
         List<Job> jobs = List.of(
-                job("Simulated connector runtime", "cybersoc.simulator.enabled", "every 20 s"),
-                job("Integration health checks", "cybersoc.integrations.health-checks.enabled", "every 5 min"),
-                job("Detection engine", "cybersoc.detection.engine.enabled", "every 60 s"),
-                job("Playbook retries and triggers", "cybersoc.playbooks.scheduler.enabled", "every 10 s"),
-                job("Exposure maintenance", "cybersoc.exposures.maintenance.enabled", "hourly"),
-                job("Scheduled reports", "cybersoc.reports.scheduler.enabled", "every 60 s"));
+                job("Simulated connector runtime", "cybersoc.simulator.enabled", "every 20 s", leases.get("simulated-connectors")),
+                job("Integration health checks", "cybersoc.integrations.health-checks.enabled", "every 5 min",
+                        leases.get("integration-health")),
+                job("Detection engine", "cybersoc.detection.engine.enabled", "every 60 s", leases.get("detection-engine")),
+                job("Playbook retries and triggers", "cybersoc.playbooks.scheduler.enabled", "every 10 s",
+                        leases.get("playbook-retries")),
+                job("Exposure maintenance", "cybersoc.exposures.maintenance.enabled", "hourly", leases.get("exposure-maintenance")),
+                job("Scheduled reports", "cybersoc.reports.scheduler.enabled", "every 60 s", leases.get("report-scheduler")));
         return new SystemStatus("CyberSOC Enterprise API", version, System.getProperty("java.version"),
                 Arrays.asList(environment.getActiveProfiles().length == 0 ? environment.getDefaultProfiles()
                         : environment.getActiveProfiles()),
@@ -202,8 +214,10 @@ public class TenantAdminService {
                 repository.integrationHealth(tenantId));
     }
 
-    private Job job(String name, String property, String schedule) {
-        return new Job(name, property, environment.getProperty(property, Boolean.class, false), schedule);
+    private Job job(String name, String property, String schedule, JobLocks.JobState lease) {
+        return new Job(name, property, environment.getProperty(property, Boolean.class, false), schedule,
+                lease == null ? null : lease.lastFinishedAt(), lease == null ? null : lease.lastOutcome(),
+                lease == null ? null : lease.lockedBy());
     }
 
     // ---- helpers -------------------------------------------------------------------------

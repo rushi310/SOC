@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -24,12 +25,29 @@ public record SecurityProperties(
         @Min(4) @Max(31) int bcryptStrength,
         @Valid Cors cors) {
 
-    public record Jwt(@NotBlank String secret, @NotBlank String issuer, @NotNull Duration accessTokenTtl) {
+    /**
+     * @param previousSecret optional: the key being retired during a rotation (JWT_SECRET_PREVIOUS). Tokens signed with
+     *                       it are still accepted; new tokens are always signed with {@code secret}. Remove it once
+     *                       the access-token TTL (15 min) has passed since the rollout.
+     */
+    public record Jwt(@NotBlank String secret, @NotBlank String issuer, @NotNull Duration accessTokenTtl, String previousSecret) {
+        @ConstructorBinding // two constructors: tell Spring which one binds the properties
         public Jwt {
             // HS256 needs a key of at least 256 bits; a short key can be brute-forced offline.
             if (secret != null && secret.getBytes(StandardCharsets.UTF_8).length < 32) {
                 throw new IllegalArgumentException("cybersoc.security.jwt.secret must be at least 32 bytes");
             }
+            previousSecret = previousSecret == null || previousSecret.isBlank() ? null : previousSecret;
+            if (previousSecret != null && previousSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
+                throw new IllegalArgumentException("cybersoc.security.jwt.previous-secret must be at least 32 bytes");
+            }
+            if (previousSecret != null && previousSecret.equals(secret)) {
+                throw new IllegalArgumentException("cybersoc.security.jwt.previous-secret must differ from the secret");
+            }
+        }
+
+        public Jwt(String secret, String issuer, Duration accessTokenTtl) {
+            this(secret, issuer, accessTokenTtl, null);
         }
     }
 

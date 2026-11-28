@@ -1,5 +1,6 @@
 package com.cybersoc.auth;
 
+import com.cybersoc.security.SessionGuard;
 import com.cybersoc.audit.AuditEvent;
 import com.cybersoc.audit.AuditLog.Outcome;
 import com.cybersoc.audit.AuditService;
@@ -61,10 +62,13 @@ public class PasswordService {
     private final PasswordEncoder encoder;
     private final AuditService audit;
     private final Clock clock;
+    private final SessionGuard sessionGuard;
 
     @SuppressWarnings("java:S107")
     public PasswordService(NamedParameterJdbcTemplate jdbc, UserRepository users, RefreshSessionRepository sessions,
-                           TenantDirectory tenants, PasswordEncoder encoder, AuditService audit, Clock clock) {
+                           TenantDirectory tenants, PasswordEncoder encoder, AuditService audit, Clock clock,
+                           SessionGuard sessionGuard) {
+        this.sessionGuard = sessionGuard;
         this.jdbc = jdbc;
         this.users = users;
         this.sessions = sessions;
@@ -116,6 +120,7 @@ public class PasswordService {
         jdbc.update("UPDATE password_tokens SET used_at = :now WHERE id = :id",
                 new MapSqlParameterSource("id", row.id()).addValue("now", ts(now)));
         int revoked = sessions.revokeAllForUser(user.getId(), now, RefreshSession.RevocationReason.PASSWORD_CHANGED);
+        sessionGuard.invalidateUser(user.getId());
         audit.record(new AuditEvent(user.getTenantId(), user.getId(), user.getEmail(),
                 row.purpose() == Purpose.ACTIVATION ? "AUTH_ACCOUNT_ACTIVATED" : "AUTH_PASSWORD_RESET", Outcome.SUCCESS, "user",
                 user.getId().toString(), client, Map.of("revokedSessions", revoked)));
@@ -139,6 +144,8 @@ public class PasswordService {
         int revoked = keepFamily == null
                 ? sessions.revokeAllForUser(user.getId(), now, RefreshSession.RevocationReason.PASSWORD_CHANGED)
                 : sessions.revokeOthers(user.getId(), keepFamily, now, RefreshSession.RevocationReason.PASSWORD_CHANGED);
+        // Other devices' access tokens end now; this browser refreshes once (its session family is kept).
+        sessionGuard.invalidateUser(user.getId());
         audit.record(new AuditEvent(user.getTenantId(), user.getId(), user.getEmail(), "AUTH_PASSWORD_CHANGED", Outcome.SUCCESS,
                 "user", user.getId().toString(), client, Map.of("revokedSessions", revoked)));
     }

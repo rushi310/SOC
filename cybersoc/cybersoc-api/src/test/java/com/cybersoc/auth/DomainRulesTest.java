@@ -128,6 +128,10 @@ class DomainRulesTest {
 
     @Test
     void jwtSecretShorterThan32BytesIsRejectedAtStartup() {
+        assertThatThrownBy(() -> new SecurityProperties.Jwt("unit-test-secret-0123456789abcdef0123", "iss", Duration.ofMinutes(15), "short"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SecurityProperties.Jwt("unit-test-secret-0123456789abcdef0123", "iss", Duration.ofMinutes(15),
+                "unit-test-secret-0123456789abcdef0123")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new SecurityProperties.Jwt("too-short", "iss", Duration.ofMinutes(15)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least 32 bytes");

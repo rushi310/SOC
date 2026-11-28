@@ -7,5 +7,24 @@ springdoc:
     enabled: false
 
 server:
-  # Running behind Nginx / a load balancer: trust X-Forwarded-* headers from the proxy.
-  forward-headers-strategy: framework
+  # Behind Nginx / an ingress / a load balancer. "native" = Tomcat's RemoteIpValve, which takes X-Forwarded-For and
+  # X-Forwarded-Proto ONLY from trusted proxies (default: private, loopback and link-local addresses; override with
+  # SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES, a regex). "framework" trusted the headers from ANY client, so anyone could
+  # pick their own IP for the sign-in rate limit and the audit log.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      remote-ip-header: x-forwarded-for
+      protocol-header: x-forwarded-proto
+      port-header: x-forwarded-port
+
+management:
+  server:
+    # Actuator (including /actuator/prometheus) on its own port, reachable inside the cluster only. The main port
+    # keeps /livez and /readyz for probes. Never route this port through the ingress.
+    port: ${MANAGEMENT_PORT:8081}
+
+logging:
+  structured:
+    format:
+      console: ecs   # one JSON object per line (Elastic Common Schema) for the log pipeline; traceId is in the MDC

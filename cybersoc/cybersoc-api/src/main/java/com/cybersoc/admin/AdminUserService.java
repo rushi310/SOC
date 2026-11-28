@@ -19,6 +19,7 @@ import com.cybersoc.common.exception.ResourceNotFoundException;
 import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.CurrentUserProvider;
+import com.cybersoc.security.SessionGuard;
 import com.cybersoc.user.User;
 import com.cybersoc.user.UserRepository;
 import com.cybersoc.user.UserStatus;
@@ -54,11 +55,13 @@ public class AdminUserService {
     private final AuditService audit;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
+    private final SessionGuard sessionGuard;
 
     @SuppressWarnings("java:S107")
     public AdminUserService(AdminRepository repository, UserRepository users, RefreshSessionRepository sessions,
                             PasswordService passwords, PasswordEncoder encoder, AuditService audit,
-                            CurrentUserProvider currentUser, Clock clock) {
+                            CurrentUserProvider currentUser, Clock clock, SessionGuard sessionGuard) {
+        this.sessionGuard = sessionGuard;
         this.repository = repository;
         this.users = users;
         this.sessions = sessions;
@@ -139,6 +142,7 @@ public class AdminUserService {
         GrantRules.requireAnotherOwner(before.contains(GrantRules.OWNER_ROLE), keepsOwner,
                 repository.otherActiveOwners(caller.tenantId(), id));
         repository.setRoles(id, roleIds);
+        sessionGuard.invalidateUser(id); // new permissions apply to the next request, not after the token expires
         record(caller, "USER_ROLES_CHANGED", id, Map.of("email", user.getEmail(), "from", before, "to", roleCodes(caller, id)));
         return detail(id);
     }
@@ -158,6 +162,7 @@ public class AdminUserService {
         user.setStatus(UserStatus.DISABLED);
         users.flush();
         int revoked = sessions.revokeAllForUser(id, clock.instant(), RefreshSession.RevocationReason.USER_DISABLED);
+        sessionGuard.invalidateUser(id);
         record(caller, "USER_DISABLED", id, Map.of("email", user.getEmail(), "revokedSessions", revoked));
         return detail(id);
     }
@@ -204,6 +209,7 @@ public class AdminUserService {
         CurrentUser caller = currentUser.require();
         User user = manageable(caller, id);
         int revoked = sessions.revokeAllForUser(id, clock.instant(), RefreshSession.RevocationReason.ADMIN_REVOKED);
+        sessionGuard.invalidateUser(id);
         record(caller, "USER_SESSIONS_REVOKED", id, Map.of("email", user.getEmail(), "revokedSessions", revoked));
         return detail(id);
     }

@@ -7,17 +7,27 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -38,6 +48,8 @@ public class JwtConfig {
     public static final String CLAIM_NAME = "name";
     public static final String CLAIM_ROLES = "roles";
     public static final String CLAIM_PERMISSIONS = "perms";
+    /** users.security_version when the token was issued; see {@link SessionGuard}. */
+    public static final String CLAIM_SECURITY_VERSION = "sv";
 
     private final SecretKey key;
 
@@ -51,15 +63,74 @@ public class JwtConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(SecurityProperties properties, Clock clock) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
+    public JwtDecoder jwtDecoder(SecurityProperties properties, Clock clock, SessionGuard sessionGuard) {
         JwtTimestampValidator timestamps = new JwtTimestampValidator(Duration.ofSeconds(30));
         timestamps.setClock(clock);
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+        OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
                 timestamps,
                 new JwtIssuerValidator(properties.jwt().issuer()),
-                new JwtClaimValidator<String>(CLAIM_TENANT, Objects::nonNull)));
-        return decoder;
+                new JwtClaimValidator<String>(CLAIM_TENANT, Objects::nonNull),
+                new SessionStateValidator(sessionGuard));
+        NimbusJwtDecoder current = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
+        current.setJwtValidator(validator);
+        String previousSecret = properties.jwt().previousSecret();
+        if (previousSecret == null) {
+            return current;
+        }
+        // Key rotation: a token whose signature does not match the current key is tried against the previous one.
+        // Claim checks (expiry, issuer, session state) are the same for both, and their failures are final.
+        NimbusJwtDecoder previous = NimbusJwtDecoder.withSecretKey(new SecretKeySpec(
+                previousSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256")).macAlgorithm(MacAlgorithm.HS256).build();
+        previous.setJwtValidator(validator);
+        return token -> {
+            try {
+                return current.decode(token);
+            } catch (JwtValidationException invalidClaims) {
+                throw invalidClaims;
+            } catch (BadJwtException wrongKey) {
+                return previous.decode(token);
+            }
+        };
+    }
+
+    /**
+     * Refuses tokens of disabled users, suspended tenants, or with an outdated security version (permissions changed,
+     * password changed, signed out). Runs after the signature and expiry checks, so only genuine tokens reach the DB.
+     */
+    static final class SessionStateValidator implements OAuth2TokenValidator<Jwt> {
+
+        private static final Logger log = LoggerFactory.getLogger(SessionStateValidator.class);
+        private final SessionGuard guard;
+
+        SessionStateValidator(SessionGuard guard) {
+            this.guard = guard;
+        }
+
+        @Override
+        public OAuth2TokenValidatorResult validate(Jwt jwt) {
+            UUID userId;
+            UUID tenantId;
+            try {
+                userId = UUID.fromString(jwt.getSubject());
+                tenantId = UUID.fromString(jwt.getClaimAsString(CLAIM_TENANT));
+            } catch (RuntimeException malformed) {
+                return refuse("malformed subject or tenant");
+            }
+            Object sv = jwt.getClaims().get(CLAIM_SECURITY_VERSION);
+            if (!(sv instanceof Number version)) {
+                return refuse("missing security version");
+            }
+            return guard.check(userId, tenantId, version.longValue())
+                    .map(reason -> {
+                        log.debug("Access token of user {} refused: {}", userId, reason);
+                        return refuse("session changed (" + reason + ")");
+                    })
+                    .orElseGet(OAuth2TokenValidatorResult::success);
+        }
+
+        private static OAuth2TokenValidatorResult refuse(String description) {
+            return OAuth2TokenValidatorResult.failure(new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, description, null));
+        }
     }
 
     /** perms claim → authorities used by hasAuthority(...); roles claim → ROLE_* authorities. */

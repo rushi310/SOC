@@ -2,6 +2,7 @@ package com.cybersoc.security;
 
 import java.util.List;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -15,7 +16,9 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -37,6 +40,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    private static final RequestMatcher API_PATHS = request -> request.getRequestURI().startsWith("/api/");
+
     static final Set<String> COOKIE_AUTHENTICATED_PATHS = Set.of("/api/v1/auth/refresh", "/api/v1/auth/logout");
 
     @Bean
@@ -44,7 +49,8 @@ public class SecurityConfig {
             HttpSecurity http,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             ProblemSecurityHandlers problemHandlers,
-            CorsConfigurationSource corsConfigurationSource) throws Exception {
+            CorsConfigurationSource corsConfigurationSource,
+            @Value("${management.server.port:-1}") int managementPort) throws Exception {
 
         // Double-submit cookie: Spring writes XSRF-TOKEN (readable by JS, SameSite=Strict); Angular's
         // HttpClient echoes it in the X-XSRF-TOKEN header; a cross-site page can do neither.
@@ -73,6 +79,12 @@ public class SecurityConfig {
                 // Machine-to-machine ingestion: authenticated by the integration's ingest token, not a user JWT.
                 .requestMatchers(HttpMethod.POST, "/api/v1/ingest/events").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                // Kubernetes probes on the main port (management.endpoint.health.probes.add-additional-paths).
+                .requestMatchers(HttpMethod.GET, "/livez", "/readyz").permitAll()
+                // Prometheus is scraped on the separate management port only (prod: 8081), which the ingress and
+                // Nginx never expose. getLocalPort() is the socket the request arrived on, so no header can fake it.
+                .requestMatchers(request -> managementPort > 0 && request.getLocalPort() == managementPort
+                        && request.getRequestURI().startsWith("/actuator/")).permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/error").permitAll()
                 .anyRequest().authenticated())
@@ -85,7 +97,17 @@ public class SecurityConfig {
                 .accessDeniedHandler(problemHandlers))
             .headers(headers -> headers
                 .frameOptions(frame -> frame.deny())
-                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                // HSTS is sent on HTTPS requests (behind the proxy: X-Forwarded-Proto from a trusted proxy).
+                .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000))
+                // API responses are JSON: nothing in them may run, load or be framed. Swagger UI (local only) keeps
+                // its default headers, so it still works when enabled.
+                .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(API_PATHS,
+                        new StaticHeadersWriter("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")))
+                .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy",
+                        "camera=(), microphone=(), geolocation=(), payment=(), usb=()"))
+                .addHeaderWriter(new StaticHeadersWriter("Cross-Origin-Opener-Policy", "same-origin"))
+                .addHeaderWriter(new StaticHeadersWriter("Cross-Origin-Resource-Policy", "same-origin")));
 
         return http.build();
     }

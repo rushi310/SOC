@@ -1,5 +1,8 @@
 package com.cybersoc.exposure;
 
+import com.cybersoc.common.scheduling.JobLocks;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,15 +20,20 @@ class ExposureMaintenance {
     private static final Logger log = LoggerFactory.getLogger(ExposureMaintenance.class);
 
     private final ExposureService service;
+    private final JobLocks locks;
 
-    ExposureMaintenance(ExposureService service) {
+    ExposureMaintenance(ExposureService service, JobLocks locks) {
         this.service = service;
+        this.locks = locks;
     }
 
     @Scheduled(initialDelayString = "PT20S", fixedDelayString = "${cybersoc.exposures.maintenance.interval:PT1H}")
     void run() {
-        int expired = service.expireAcceptances();
-        int assets = service.rescoreAll();
-        log.info("Exposure maintenance: {} risk acceptance(s) expired, {} asset(s) rescored", expired, assets);
+        // Hourly by default: hold the lease for 50 minutes so other replicas do not repeat the run.
+        locks.runExclusive("exposure-maintenance", Duration.ofMinutes(30), Duration.ofMinutes(50), () -> {
+            int expired = service.expireAcceptances();
+            int assets = service.rescoreAll();
+            log.info("Exposure maintenance: {} risk acceptance(s) expired, {} asset(s) rescored", expired, assets);
+        });
     }
 }

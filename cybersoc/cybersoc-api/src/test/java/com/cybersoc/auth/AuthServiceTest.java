@@ -53,7 +53,8 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         when(encoder.encode(anyString())).thenReturn("$2a$04$dummy");
-        service = new AuthService(users, sessions, tokens, encoder, audit, properties, Clock.fixed(NOW, ZoneOffset.UTC), tenants);
+        service = new AuthService(users, sessions, tokens, encoder, audit, properties, Clock.fixed(NOW, ZoneOffset.UTC), tenants,
+                mock(com.cybersoc.security.SessionGuard.class));
         when(tenants.isActive(any())).thenReturn(true);
         user = new User(UUID.randomUUID(), "Analyst@Test.example", "Analyst", "$2a$04$real", NOW);
         ReflectionTestUtils.setField(user, "id", UUID.randomUUID());

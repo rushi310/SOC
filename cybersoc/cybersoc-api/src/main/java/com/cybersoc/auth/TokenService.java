@@ -2,6 +2,7 @@ package com.cybersoc.auth;
 
 import com.cybersoc.security.JwtConfig;
 import com.cybersoc.security.SecurityProperties;
+import com.cybersoc.security.SessionGuard;
 import com.cybersoc.user.User;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -32,17 +33,20 @@ public class TokenService {
     private final JwtEncoder encoder;
     private final SecurityProperties.Jwt properties;
     private final Clock clock;
+    private final SessionGuard sessionGuard;
     private final SecureRandom random = new SecureRandom();
 
-    public TokenService(JwtEncoder encoder, SecurityProperties properties, Clock clock) {
+    public TokenService(JwtEncoder encoder, SecurityProperties properties, Clock clock, SessionGuard sessionGuard) {
+        this.sessionGuard = sessionGuard;
         this.encoder = encoder;
         this.properties = properties.jwt();
         this.clock = clock;
     }
 
     /**
-     * Permissions are embedded so each request is authorised without a database lookup.
-     * Trade-off: a role change takes effect at the next refresh (at most 15 minutes).
+     * Permissions are embedded so each request is authorised without a role lookup. The user's security version
+     * ("sv") is embedded too: {@link SessionGuard} refuses the token as soon as it is bumped (role change, disable,
+     * password change, sign-out), so the client refreshes and gets the current permissions immediately.
      */
     public AccessToken issueAccessToken(User user) {
         Instant now = clock.instant();
@@ -59,6 +63,7 @@ public class TokenService {
                 .claim(JwtConfig.CLAIM_NAME, user.getDisplayName())
                 .claim(JwtConfig.CLAIM_ROLES, List.copyOf(user.roleCodes()))
                 .claim(JwtConfig.CLAIM_PERMISSIONS, List.copyOf(user.permissionCodes()))
+                .claim(JwtConfig.CLAIM_SECURITY_VERSION, sessionGuard.currentVersion(user.getId()))
                 .build();
         String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue();

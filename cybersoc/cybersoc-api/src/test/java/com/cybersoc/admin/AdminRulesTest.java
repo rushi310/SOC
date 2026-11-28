@@ -48,8 +48,11 @@ class AdminRulesTest {
         assertThatThrownBy(() -> PasswordPolicy.validate("aaaaaaaaaaaaaaaaaaaa", 12, "a@b.example")).hasMessageContaining("different");
         assertThatThrownBy(() -> PasswordPolicy.validate("Jordan-is-great-2026", 12, "jordan@test.example"))
                 .hasMessageContaining("e-mail");
-        assertThatThrownBy(() -> PasswordPolicy.validate("x".repeat(60) + "y".repeat(60) + "0123456789", 12, "a@b.example"))
-                .hasMessageContaining("128");
+        assertThatThrownBy(() -> PasswordPolicy.validate("x".repeat(30) + "y".repeat(30) + "0123456789", 12, "a@b.example"))
+                .hasMessageContaining("64");
+        // BCrypt reads only 72 bytes: 40 two-byte characters (80 bytes) are refused although they are only 40 characters.
+        assertThatThrownBy(() -> PasswordPolicy.validate("éàüößçñè".repeat(5), 12, "a@b.example"))
+                .hasMessageContaining("72 bytes");
         assertThatThrownBy(() -> PasswordPolicy.validate(null, 12, null)).isInstanceOf(BusinessException.class);
     }
 
