@@ -29,6 +29,8 @@ export class SidebarComponent {
     { label: 'Threat Hunting', icon: 'radar', route: '/threat-hunting', permission: Permission.HuntsRead },
     { label: 'Detection Engineering', icon: 'rule', route: '/detection-engineering', permission: Permission.DetectionsRead },
     { label: 'Automation', icon: 'account_tree', route: '/playbooks', permission: Permission.PlaybooksRead },
+    { label: 'Assets', icon: 'devices', route: '/assets', permission: Permission.AssetsRead },
+    { label: 'Exposure', icon: 'shield', route: '/exposure', permission: Permission.ExposuresRead },
     { label: 'Integrations', icon: 'hub', route: '/integrations', permission: Permission.IntegrationsRead }
   ];
 }

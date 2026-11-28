@@ -42,6 +42,14 @@ public final class Permissions {
     public static final String INTEGRATIONS_READ = "integrations.read";
     /** Added by V10: configure integrations, secrets and ingest tokens. */
     public static final String INTEGRATIONS_MANAGE = "integrations.manage";
+    /** Added by V12: view the asset inventory, relationships, history and discovery runs. */
+    public static final String ASSETS_READ = "assets.read";
+    /** Added by V12: create, edit, classify, retire and link assets; run simulated discovery. */
+    public static final String ASSETS_MANAGE = "assets.manage";
+    /** Added by V13: view vulnerabilities, exposures, risk scores and remediation status. */
+    public static final String EXPOSURES_READ = "exposures.read";
+    /** Added by V13: record exposures, run simulated scans and work remediation. */
+    public static final String EXPOSURES_MANAGE = "exposures.manage";
     /** Deploy, enable and disable detection rules (from V2). */
     public static final String DETECTIONS_DEPLOY = "detections.deploy";
     public static final String USERS_MANAGE = "users.manage";

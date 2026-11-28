@@ -11,6 +11,7 @@ import { MatSortModule } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 
 import { TOUCHED_ERROR_STATE } from '../../core/forms/touched-error-state-matcher';
+import { RelatedAssetsModule } from '../../shared/assets/related-assets.component';
 import { SharedModule } from '../../shared/shared.module';
 import { AlertsRoutingModule } from './alerts-routing.module';
 import { AlertDetailComponent } from './components/alert-detail/alert-detail.component';
@@ -22,6 +23,7 @@ import { AlertsApiService } from './services/alerts-api.service';
   declarations: [AlertListComponent, AlertDetailComponent],
   imports: [
     SharedModule,
+    RelatedAssetsModule,
     AlertsRoutingModule,
     ReactiveFormsModule,
     MatButtonModule,

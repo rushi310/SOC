@@ -49,6 +49,9 @@ cybersoc:
   detection:
     engine:
       enabled: true                # evaluates ACTIVE detection rules every minute over (synthetic) telemetry
+  exposures:
+    maintenance:
+      enabled: true                # hourly: expire risk acceptances, rescore assets (first run 20 s after start)
 
 logging:
   level:

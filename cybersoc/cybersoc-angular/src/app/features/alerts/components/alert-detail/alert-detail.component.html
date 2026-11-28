@@ -76,6 +76,7 @@
         </div>
 
         <aside class="column">
+          <app-related-assets [alertId]="alert.id"></app-related-assets>
           <div class="cs-card" *ngIf="can(alert, 'ASSIGN')">
             <div class="cs-card-header"><h3>Assignment</h3></div>
             <form class="cs-form" [formGroup]="assignForm" (ngSubmit)="assign(alert)">

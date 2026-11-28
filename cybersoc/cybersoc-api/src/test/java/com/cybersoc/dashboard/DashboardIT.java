@@ -64,8 +64,9 @@ class DashboardIT extends AbstractIntegrationTest {
                 """, tenant);
 
         jdbc.update("""
-                INSERT INTO assets (tenant_id, hostname, asset_type, status)
-                VALUES (?, 'ws-1', 'ENDPOINT', 'ACTIVE'), (?, 'ws-2', 'ENDPOINT', 'ACTIVE'), (?, 'old', 'SERVER', 'RETIRED')
+                INSERT INTO assets (tenant_id, hostname, asset_type, status, retired_at)
+                VALUES (?, 'ws-1', 'ENDPOINT', 'ACTIVE', NULL), (?, 'ws-2', 'ENDPOINT', 'ACTIVE', NULL),
+                       (?, 'old', 'SERVER', 'RETIRED', now())
                 """, tenant, tenant, tenant);
 
         // Noise in another tenant: must never be counted.

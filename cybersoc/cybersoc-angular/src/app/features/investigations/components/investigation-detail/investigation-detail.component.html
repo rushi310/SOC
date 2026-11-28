@@ -88,6 +88,7 @@
         </div>
 
         <aside class="side">
+          <app-related-assets [investigationId]="inv.id"></app-related-assets>
           <div class="cs-card">
             <dl class="cs-facts">
               <div><dt>Owner</dt><dd>{{ inv.ownerName || 'No owner' }}</dd></div>

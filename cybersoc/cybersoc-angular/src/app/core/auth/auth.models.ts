@@ -46,7 +46,17 @@ export const Permission = {
   IntegrationsRead: 'integrations.read',
   IntegrationsManage: 'integrations.manage',
   DetectionsDeploy: 'detections.deploy',
+  AssetsRead: 'assets.read',
+  AssetsManage: 'assets.manage',
+  ExposuresRead: 'exposures.read',
+  ExposuresManage: 'exposures.manage',
+  ReportsRead: 'reports.read',
+  ReportsManage: 'reports.manage',
   UsersManage: 'users.manage',
+  RolesManage: 'roles.manage',
+  TenantManage: 'tenant.manage',
+  TenantsManage: 'tenants.manage',
+  SystemRead: 'system.read',
   AuditRead: 'audit.read'
 } as const;
 

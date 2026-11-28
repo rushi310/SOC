@@ -18,7 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Users")
 public class AssigneeController {
 
-    public enum Capability { ALERTS, INCIDENTS, INVESTIGATIONS }
+    /** ASSET_OWNERS: anyone who can see the inventory may own an asset (picked by asset managers). */
+    public enum Capability { ALERTS, INCIDENTS, INVESTIGATIONS, ASSET_OWNERS, EXPOSURES }
 
     private final UserDirectoryService directory;
     private final CurrentUserProvider currentUserProvider;
@@ -31,13 +32,17 @@ public class AssigneeController {
     @GetMapping
     @PreAuthorize("(#capability.name() == 'ALERTS' and hasAuthority('" + Permissions.ALERTS_ASSIGN + "'))"
             + " or (#capability.name() == 'INCIDENTS' and hasAuthority('" + Permissions.INCIDENTS_UPDATE + "'))"
-            + " or (#capability.name() == 'INVESTIGATIONS' and hasAuthority('" + Permissions.INVESTIGATIONS_MANAGE + "'))")
+            + " or (#capability.name() == 'INVESTIGATIONS' and hasAuthority('" + Permissions.INVESTIGATIONS_MANAGE + "'))"
+            + " or (#capability.name() == 'ASSET_OWNERS' and hasAuthority('" + Permissions.ASSETS_MANAGE + "'))"
+            + " or (#capability.name() == 'EXPOSURES' and hasAuthority('" + Permissions.EXPOSURES_MANAGE + "'))")
     @Operation(summary = "Active users of the caller's tenant who can be assigned alerts, incident or investigation work")
     public List<Assignee> assignees(@RequestParam Capability capability) {
         String permission = switch (capability) {
             case ALERTS -> Permissions.ALERTS_ASSIGN;
             case INCIDENTS -> Permissions.INCIDENTS_UPDATE;
             case INVESTIGATIONS -> Permissions.INVESTIGATIONS_MANAGE;
+            case ASSET_OWNERS -> Permissions.ASSETS_READ;
+            case EXPOSURES -> Permissions.EXPOSURES_MANAGE;
         };
         return directory.eligible(currentUserProvider.require().tenantId(), permission);
     }

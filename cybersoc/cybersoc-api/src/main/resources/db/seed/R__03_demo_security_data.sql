@@ -60,7 +60,7 @@ BEGIN
      WHERE u.tenant_id = v_tenant AND r.code IN ('TIER2_RESPONDER', 'SOC_MANAGER');
 
     -- Assets --------------------------------------------------------------------------
-    INSERT INTO assets (tenant_id, hostname, asset_type, criticality, ip_address, status, last_seen_at)
+    INSERT INTO assets (tenant_id, hostname, asset_type, criticality, ip_address, status, last_seen_at, retired_at)
     SELECT v_tenant,
            CASE WHEN g <= 900  THEN 'ws-'  || lpad(g::text, 4, '0')
                 WHEN g <= 1150 THEN 'srv-' || lpad((g - 900)::text, 4, '0')
@@ -71,7 +71,8 @@ BEGIN
            (ARRAY['CRITICAL', 'HIGH', 'MEDIUM', 'MEDIUM', 'LOW'])[1 + floor(random() * 5)::int],
            ('10.' || (g / 250) || '.' || (g % 250) || '.' || (1 + floor(random() * 250)::int))::inet,
            CASE WHEN g % 97 = 0 THEN 'RETIRED' ELSE 'ACTIVE' END,
-           v_now - random() * interval '3 days'
+           v_now - random() * interval '3 days',
+           CASE WHEN g % 97 = 0 THEN v_now - interval '60 days' END   -- shape of V12: retired assets have a date
       FROM generate_series(1, 1310) AS g;
 
     -- Alerts (~1,800 over 30 days) -----------------------------------------------------

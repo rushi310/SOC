@@ -89,6 +89,20 @@ const routes: Routes = [
         loadChildren: () => import('./features/integrations/integrations.module').then((m) => m.IntegrationsModule)
       },
       {
+        path: 'assets',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Assets', permissions: [Permission.AssetsRead] },
+        title: 'Assets · CyberSOC',
+        loadChildren: () => import('./features/assets/assets.module').then((m) => m.AssetsModule)
+      },
+      {
+        path: 'exposure',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Exposure', permissions: [Permission.ExposuresRead] },
+        title: 'Exposure · CyberSOC',
+        loadChildren: () => import('./features/exposure/exposure.module').then((m) => m.ExposureModule)
+      },
+      {
         path: 'forbidden',
         component: ForbiddenComponent,
         data: { breadcrumb: 'Access denied' },

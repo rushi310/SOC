@@ -12,6 +12,7 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { TOUCHED_ERROR_STATE } from '../../core/forms/touched-error-state-matcher';
+import { RelatedAssetsModule } from '../../shared/assets/related-assets.component';
 import { SharedModule } from '../../shared/shared.module';
 import { InvestigationCreateComponent } from './components/investigation-create/investigation-create.component';
 import { InvestigationDetailComponent } from './components/investigation-detail/investigation-detail.component';
@@ -40,6 +41,7 @@ import { InvestigationsApiService } from './services/investigations-api.service'
   ],
   imports: [
     SharedModule,
+    RelatedAssetsModule,
     InvestigationsRoutingModule,
     ReactiveFormsModule,
     MatButtonModule,
