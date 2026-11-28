@@ -1,6 +1,6 @@
 # CyberSOC Enterprise: Architecture
 
-> Status: Batch 7. This document grows with each phase.
+> Status: Batch 8. This document grows with each phase.
 
 ## 1. System overview
 
@@ -8,11 +8,11 @@
  Browser (Angular 14 SPA)
         │  /api/v1/*  (JSON, JWT from Phase 2)
         ▼
- Nginx (Phase 15)  ──  in dev: Angular CLI proxy (proxy.conf.json)
+ Nginx (cybersoc-web image) or the Kubernetes ingress  ──  in dev: Angular CLI proxy (proxy.conf.json)
         │
         ▼
- cybersoc-api (Spring Boot 3.5, Java 21): modular monolith
-        │  JDBC (HikariCP)            /actuator/health, /actuator/prometheus
+ cybersoc-api (Spring Boot 3.5, Java 21): modular monolith, N stateless replicas
+        │  JDBC (HikariCP)            /livez, /readyz (8080) · /actuator/* incl. Prometheus (8081, cluster-internal)
         ▼
  PostgreSQL 16  (schema owned by Flyway)
 ```
@@ -202,4 +202,10 @@ returning DTO records directly.
 | ADR-39 | Reports are immutable snapshots from a server-side catalogue gated by each type's data permission; scheduled runs check the owner's roles in the database | Reports never widen access; history and exports stay reproducible |
 | ADR-40 | Password links instead of e-mail: hashed, single-use, expiring tokens carried in the URL fragment | Activation and resets work without an e-mail provider, and the token never reaches logs or Referer headers |
 | ADR-41 | Administrators can only grant and manage what they hold; platform administration only from the operator tenant | Administration cannot be used for privilege escalation or cross-tenant access |
+| ADR-42 | Access tokens carry `users.security_version`; every request checks it, the user's status and the tenant's status (5 s per-user cache, evicted on commit) | Revocation (roles, disable, password, sign-out, suspension) takes effect on the next request without giving up permission claims in the token |
+| ADR-43 | Multi-instance coordination in PostgreSQL: job leases (`scheduler_locks`), shared rate-limit windows (UNLOGGED `rate_limit_buckets`) | Replicas need no Redis or ShedLock dependency; the database is already required; rows keep `SKIP LOCKED` for overlap safety |
+| ADR-44 | The shell (layout, top bar, access-denied page) uses no Angular Material; Material loads with lazy features | Initial bundle 729 kB → 482 kB; the budget error is now 550 kB so regressions fail the build |
+| ADR-45 | Containers: non-root, read-only root FS, health checks; Nginx replaces `X-Forwarded-For` and forwards the public host and port; the API trusts forwarded headers only from private proxies | Clients cannot choose their IP; Spring's CORS origin check works behind the proxy |
+| ADR-46 | Kustomize base + overlays, External Secrets, NetworkPolicy default deny, images deployed by digest; Terraform modules for VPC, EKS, RDS, secrets and the GitHub OIDC role | Reviewable, environment-specific deployment without a secret in Git or long-lived cloud keys |
+| ADR-47 | `prod,demo` profile for deployed demo environments | Production hardening with synthetic data and simulated connectors; `prod` alone has no seed and bootstraps its first owner |
 | ADR-18 | Dev proxy keeps the browser `Host` (`changeOrigin: false`) | With `changeOrigin: true`, Spring saw same-origin POSTs as cross-origin and rejected them (403); mirrors how Nginx forwards `Host` |

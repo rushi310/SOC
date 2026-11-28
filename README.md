@@ -10,7 +10,11 @@ enterprise-platform/                 ← Git root (remote: github.com/rushi310/S
 │   ├── cybersoc-angular/            Angular 14 + Angular Material frontend
 │   └── cybersoc-api/                Spring Boot 3.5 / Java 21 API
 ├── infrastructure/
-│   └── docker/                      docker-compose.yml (PostgreSQL for local dev)
+│   ├── docker/                      docker-compose.yml (PostgreSQL for local dev), docker-compose.prod.yml
+│   ├── kubernetes/                  kustomize base + staging/production overlays
+│   └── terraform/                   AWS foundation (VPC, EKS, RDS, secrets, GitHub OIDC); not applied
+├── performance/k6/                  performance smoke test
+├── .github/workflows/               CI, security scanning, deployment
 ├── documentation/                   ARCHITECTURE.md, DEVELOPMENT_PHASES.md, ...
 ├── .gitattributes                   line-ending rules (mvnw/*.sh stay LF)
 └── .gitignore                       root rules (+ each project keeps its own)
@@ -130,6 +134,8 @@ cd cybersoc/cybersoc-api && ./mvnw verify
 cd infrastructure/docker && docker compose down        # keeps data
 docker compose down -v                                  # also deletes the database volume
 ```
+
+Deployment (containers, Kubernetes, AWS, CI/CD, runbook): [documentation/DEPLOYMENT.md](documentation/DEPLOYMENT.md).
 
 Batch 7 (assets, exposure, reports, administration): [documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md](documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md).
 

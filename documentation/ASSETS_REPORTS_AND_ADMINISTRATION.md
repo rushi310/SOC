@@ -273,6 +273,6 @@ and `INVALID_TRANSITION`.
 | Real discovery, vulnerability scanners and feeds (CVE/NVD, CISA KEV) | Need an explicit decision and authorised feeds; the simulated contracts are the extension points |
 | E-mail delivery of password links, scheduled reports and self-service "forgot password" | Needs an e-mail provider; links are handed over by an administrator |
 | PDF exports, charts beyond bars | Phase 16 (portfolio) |
-| Immediate effect of role changes (today ≤ 15 minutes) | Phase 14 (token versioning or a revocation list) |
-| Login rate limiter and report scheduler across several API instances | Phase 15 (shared store; the scheduler already uses `SKIP LOCKED`) |
-| Prod initial bundle 728 kB (> 500 kB budget) | Phase 14 |
+| Immediate effect of role changes | Done in Batch 8 (security version in the token, checked per request) |
+| Login rate limiter and report scheduler across several API instances | Done in Batch 8 (shared counters and job leases in PostgreSQL) |
+| Prod initial bundle 728 kB (> 500 kB budget) | Done in Batch 8 (482 kB) |

@@ -1,6 +1,6 @@
 # CyberSOC Enterprise: Security Design
 
-> Status: Batch 3 (authentication, RBAC, audit, alert/incident operations). Hardening items still open are listed at the end.
+> Status: Batch 8 (security review and hardening, Phase 14). The review's findings are in §8; open items at the end.
 
 ## 1. Threat model in one table
 
@@ -8,13 +8,19 @@
 |---|---|---|
 | Password database leak | BCrypt cost 12, unique salt per user; plaintext never stored or logged (`LoginRequest.toString()` masks it) | `SecurityConfig.passwordEncoder`, `AuthDtos` |
 | Online password guessing (one account) | 5 consecutive failures → 15 min lockout; row lock (`SELECT … FOR UPDATE`) so parallel guesses cannot race the counter | `User.registerFailedLogin`, `UserRepository.findForLogin` |
-| Password spraying (many accounts, one client) | 10 login attempts / minute / IP → `429` | `LoginRateLimiter` |
+| Password spraying (many accounts, one client) | 10 sign-in / password-link attempts per minute per client IP → `429`, counted in PostgreSQL so the limit holds across replicas; the client IP is the TCP peer or `X-Forwarded-For` from a trusted proxy only | `LoginRateLimiter`, `DatabaseRateLimitStore`, `application-prod.yml` |
+| Spoofed client IP (`X-Forwarded-For`) | prod uses Tomcat's RemoteIpValve (`forward-headers-strategy: native`): the header is honoured only from private proxy addresses; Nginx replaces any client-supplied value | `application-prod.yml`, `nginx/proxy-api.conf` |
+| Flooding ingestion with tokens | 120 requests / minute per ingest token (hashed), checked before the token lookup | `IngestController` |
+| Oversized request bodies | 1 MB (5 MB for ingestion) checked from `Content-Length` and while streaming → `413` | `RequestSizeLimitFilter` |
+| BCrypt's 72-byte input limit | New passwords: at most 64 characters and 72 UTF-8 bytes, so no two passwords collide through truncation | `PasswordPolicy` |
 | Account enumeration | Same `401 INVALID_CREDENTIALS` for unknown, wrong, disabled and locked; a dummy BCrypt compare equalises timing | `AuthService.login` |
 | XSS stealing credentials | Access token held only in memory (not web storage); refresh token in an `HttpOnly` cookie JavaScript cannot read | `AuthService` (Angular), `RefreshCookies` |
 | Stolen refresh token | Rotation on every use; reuse of a rotated token revokes the whole login family; only the SHA-256 hash is stored; 7-day idle and 30-day absolute expiry | `AuthService.refresh`, `RefreshSession` |
 | CSRF on cookie-authenticated endpoints | `SameSite=Strict` + `Path=/api/v1/auth` cookie, plus double-submit CSRF token (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header) on `/auth/refresh` and `/auth/logout` | `SecurityConfig` |
 | CSRF on the rest of the API | Not applicable: authenticated by the `Authorization` header, which browsers never attach automatically | |
-| Forged or tampered JWT | HS256 signature, issuer, expiry (30 s skew) and required `tid` claim validated on every request | `JwtConfig.jwtDecoder` |
+| Forged or tampered JWT | HS256 signature (`alg` fixed; `none` refused), issuer, expiry (30 s skew), required `tid` and `sv` claims validated on every request; the user must belong to the token's tenant | `JwtConfig.jwtDecoder` |
+| Revoked access still working until the token expires | Every token carries `users.security_version`; role and role-permission changes, disabling, password change or reset, sign-out, sign-out everywhere, refresh-token theft and tenant suspension bump it, and older tokens are refused at once (≤ 5 s on other replicas) | `SessionGuard`, `JwtConfig.SessionStateValidator` |
+| Signing-key rotation signing everyone out | `JWT_SECRET_PREVIOUS` is accepted for verification during the rollover; new tokens use `JWT_SECRET` | `JwtConfig` |
 | Privilege escalation | Default-deny filter chain + `@PreAuthorize` permission checks on every protected operation; Angular guards are UX only | `SecurityConfig`, controllers |
 | Cross-tenant data access | Tenant id comes only from the verified JWT (`CurrentUser.tenantId`) and is a bound parameter in every query | `CurrentUserProvider`, `DashboardQueryRepository`, `AuditLogController`, alert/incident repositories |
 | Cross-tenant links (e.g. an alert of tenant A in an incident of tenant B) | Service lookups are tenant-scoped (another tenant's record is 404); V4 composite FKs `(tenant_id, parent_id)` make the database refuse such rows too | V4, `AlertService`, `IncidentService` |
@@ -26,7 +32,9 @@
 | Information leakage in errors | RFC 7807 bodies with a generic message for 500s; stack traces and messages never returned | `GlobalExceptionHandler`, `server.error.*` |
 | Open redirect after login | `returnUrl` accepted only if it is an internal path (`/…`, not `//…`, `/\…`) | `LoginComponent.returnUrl` |
 | Cross-origin abuse | CORS allow-list empty by default (same-origin via dev proxy / Nginx) | `SecurityConfig.corsConfigurationSource` |
-| Clickjacking / sniffing / referrer leaks | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` | Spring Security headers |
+| Clickjacking / sniffing / referrer leaks / XSS impact | API: `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `Permissions-Policy`, COOP/CORP, HSTS over HTTPS. SPA (Nginx): CSP with `script-src 'self'` (no inline scripts), same headers | `SecurityConfig`, `nginx/security-headers.conf` |
+| Metrics or internals exposed | Actuator and Prometheus only on the management port 8081 (no ingress route); Swagger off in prod; Nginx answers 404 for `/actuator`, `/swagger-ui`, `/v3/api-docs` | `application-prod.yml`, `SecurityConfig`, Nginx |
+| Tampering with the audit trail | `audit_logs` is append-only in the database: UPDATE, DELETE and TRUNCATE are refused by trigger (only the `ON DELETE SET NULL` of the actor reference is allowed) | V16 |
 | Log injection | `X-Request-Id` accepted only if it matches `[A-Za-z0-9-]{8,64}` | `CorrelationIdFilter` |
 | Secrets in Git | No profile has secret defaults: `JWT_SECRET` from the environment; DB password and demo password from the git-ignored `.env` (local) or the environment; startup fails fast when one is missing. No password or password hash is committed (the seed hashes `DEMO_USER_PASSWORD` at migration time) | `application*.yml`, `R__02_demo_users.sql` |
 
@@ -61,9 +69,11 @@ HttpOnly cookie restores the session silently, or the app starts signed out.
 
 ## 3. Authorization model
 - **Roles** (8) bundle **permissions** (25: V2's 13 plus `containment.approve`, `investigations.manage`, `intel.manage`, `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage`, `integrations.read`, `integrations.manage`, `playbooks.read`, `playbooks.manage`, `playbooks.run`, and from Batch 7 `assets.read`, `assets.manage`, `exposures.read`, `exposures.manage`, `reports.read`, `reports.manage`, `roles.manage`, `tenant.manage`, `tenants.manage`, `system.read`: 35 in total); users get permissions only through roles. Organisations can add custom roles (`CUSTOM_…`) of their own; a trigger refuses assigning another tenant's role. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
-- Permissions travel in the JWT `perms` claim, so authorization needs no database call per request.
-  **Trade-off:** a role change takes effect at the user's next refresh (≤ 15 minutes). Disabling a user takes effect
-  at the next refresh too: the refresh is refused and the family revoked.
+- Permissions travel in the JWT `perms` claim, so authorization needs no role lookup per request. Since Batch 8
+  each token also carries the user's security version (`sv`); `SessionGuard` compares it, the user's status and the
+  tenant's status with the database (cached per user for 5 s, dropped on commit by the replica that made a change).
+  A role change, disable, password change, sign-out or suspension therefore takes effect on the **next request**; the
+  browser refreshes once and receives a token with the current permissions, or is signed out.
 - Backend: `@PreAuthorize("hasAuthority('dashboard.read')")`. A denial returns `403 FORBIDDEN` (Problem Details) and
   writes an `AUTHZ_ACCESS_DENIED` audit row.
 - Frontend: `AuthGuard` (signed in?), `PermissionGuard` (route `data.permissions`), `*appHasPermission` (hide controls).
@@ -140,15 +150,38 @@ triggers fire after commit within an hourly limit per playbook.
 | Delivery of password links and scheduled reports (handed over or stored; nothing is e-mailed) | No e-mail provider | After a provider is chosen |
 | Demo users and data (`db/seed`, `@cybersoc.example`, `@northwind.example`) | Synthetic demo data, never loaded in `prod` | n/a |
 
-## 7. Open items (scheduled)
-| Item | Phase |
-|---|---|
-| Detection engine, playbook retries and the connector runtime run on one instance; several replicas need a scheduler lock (e.g. ShedLock) | 15 |
-| Per-token rate limiting of the ingest endpoint; rotation of `CONNECTOR_SECRET_KEY` | 15 |
-| Rate limiter is in-memory per instance; move to Redis/ingress when running several replicas | 15 |
-| Self-service "forgot password" by e-mail (admin-issued links and invitations exist since Batch 7) | After an e-mail provider |
-| Immediate effect of role changes and suspensions on access tokens (today ≤ 15 minutes; refresh is refused at once) | 14 |
-| Content-Security-Policy for the SPA (set by Nginx) and HSTS at the TLS terminator | 15 |
-| Restrict `/actuator/prometheus` to the monitoring network (currently requires authentication, so it cannot be scraped yet) | 15 |
-| Key rotation for `JWT_SECRET` (support two verification keys during rollover) | 14 |
-| MFA | 14 |
+## 7. Open items
+| Item | Why open | Plan |
+|---|---|---|
+| MFA (TOTP / WebAuthn) | Not built yet; sign-in is password + lockout + rate limits | Before real production use |
+| Self-service "forgot password" by e-mail | No e-mail provider (admin-issued links and invitations exist) | After a provider is chosen |
+| Google Fonts loaded from Google (CSP allows `fonts.googleapis.com` / `fonts.gstatic.com`) | Fonts are not self-hosted | Self-host Inter and Material Icons, then tighten the CSP |
+| `style-src 'unsafe-inline'` in the SPA CSP | Angular component styles and the inlined font CSS | Nonce-based styles need Angular 16+ (`ngCspNonce`) |
+| Rotation of `CONNECTOR_SECRET_KEY` (re-encrypting stored connector secrets) | Connectors are simulated; few secrets | Before real integrations |
+| Several replicas share PostgreSQL for rate limits; very high request rates would need Redis or the ingress | Fine at SOC scale (one indexed upsert per sign-in) | Measure first |
+| Real external integrations, scanners and feeds | Deliberately SIMULATED (DB CHECK constraints, no egress in NetworkPolicy) | Explicit decision required |
+
+## 8. Batch 8 security review
+
+Scope: authentication, sessions, authorization, tenant isolation, API validation, audit logging, configuration and
+the deployment path. Method: code review of every security-relevant class and configuration, an endpoint sweep test
+over all ~200 mapped routes, targeted ITs, and black-box checks against the production-like container stack.
+
+| # | Finding | Severity | Fix |
+|---|---|---|---|
+| 1 | `forward-headers-strategy: framework` in prod trusted `X-Forwarded-For` from **any** client: anyone could choose their IP for the sign-in rate limit and the audit log | High | `native` (RemoteIpValve: trusted proxies only); Nginx replaces the header. Verified: 12 sign-ins with rotating forged headers were all counted against the real peer and refused from the 11th |
+| 2 | Access tokens stayed valid up to 15 minutes after a role change, disable, password change, sign-out or suspension | High | Security version in the token, checked per request (`SessionGuard`) |
+| 3 | Login, password-link and (absent) ingest rate limits were per instance; background jobs would run on every replica | Medium | Shared counters (`rate_limit_buckets`), job leases (`scheduler_locks`), ingest limit per token |
+| 4 | Behind Nginx every browser POST failed with `403 Invalid CORS request` (Host without port, port reset by the proxy valve) — found by the E2E run against the containers | High (availability) | Nginx forwards `Host`/`X-Forwarded-Host`/`X-Forwarded-Port`; Tomcat honours the port header from trusted proxies |
+| 5 | JSON bodies were unbounded (Spring limits only forms and multipart) | Medium | `RequestSizeLimitFilter` (413) |
+| 6 | Passwords up to 128 characters, but BCrypt reads only 72 bytes | Low | Policy: ≤ 64 characters and ≤ 72 bytes |
+| 7 | `audit_logs` append-only by convention only | Medium | Database trigger |
+| 8 | No CSP on the API or the SPA; Prometheus unreachable (needed a JWT) or, if opened, public | Medium | Headers in `SecurityConfig` and Nginx; management port 8081 |
+| 9 | Rotating `JWT_SECRET` signed everyone out | Low | `JWT_SECRET_PREVIOUS` |
+| 10 | A fresh `prod` database had no way to create the first administrator | Medium (operability) | One-time bootstrap with an activation link (`PlatformBootstrap`) |
+
+Confirmed sound (no change): tenant id only from the verified token and bound in every query (the sweep plus the
+16-endpoint isolation IT); `@PreAuthorize` on every protected endpoint (the sweep proves 401 without a token on all
+non-public routes and 403 for a user without permissions on every GET); refresh rotation with reuse detection;
+CSRF on the cookie endpoints; sort and search whitelisting; validation and Problem Details without internals;
+one-time links hashed and carried in the URL fragment; privilege rules for administrators.

@@ -11,8 +11,8 @@ updated docs, a completion report and a stop for review.
 | 4 | 6 + 7 | Investigation Workspace (links, observables, relationships, evidence, notes, verdicts); Threat Intelligence (IOCs, scoring, simulated enrichment, actors, campaigns, reports) | ✅ Approved, committed |
 | 5 | 8 + 9 | Threat Hunting (saved hunts, runs with snapshots, findings → alerts/investigations/rules, dashboard); Detection Engineering (versioned rules, tests and backtests, deploy gate, engine, ATT&CK coverage) | ✅ Approved, committed |
 | 6 | 10 + 11 | Automation & Playbooks (steps, approvals, retries, history, alert triggers); Integrations (simulated connector framework, secrets, health, ingestion; replaces the generators) | ✅ Approved, committed |
-| 7 | 12 + 13 | Asset inventory, discovery (simulated), exposure and risk; Reports, schedules, exports, dashboards; user, role, tenant and system administration, password links, audit UI | ✅ Done (awaiting review) |
-| 8 | 14 + 15 | Testing & security hardening; Docker, CI/CD, Kubernetes, AWS, monitoring | |
+| 7 | 12 + 13 | Asset inventory, discovery (simulated), exposure and risk; Reports, schedules, exports, dashboards; user, role, tenant and system administration, password links, audit UI | ✅ Approved, committed |
+| 8 | 14 + 15 | Security review and hardening (immediate revocation, multi-instance jobs and rate limits, proxy trust, headers, limits), bundle size, E2E/performance/security tests; Docker images, production compose, CI/CD, Kubernetes, Terraform/AWS, monitoring | ✅ Done (awaiting review) |
 | 9 | 16 | Documentation & portfolio | |
 
 ## Phase 1: what was delivered
@@ -120,11 +120,46 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 |---|---|
 | Environment selector in the topbar is display-only | Done in Batch 7: organisation name and environment label from the tenant settings |
 | Forgot/reset password, registration, activation | Batch 7: invitations and admin-issued one-time links; self-service by e-mail still needs a provider |
-| In-memory login rate limiter (per instance) | Phase 15 |
-| Prod initial bundle 690 kB (> 500 kB budget) | Phase 14 (alert-list SCSS warning fixed in Batch 3) |
+| In-memory login rate limiter (per instance) | Done in Batch 8 (shared in PostgreSQL) |
+| Prod initial bundle 690 kB (> 500 kB budget) | Done in Batch 8 (482 kB) |
 | Demo data ages: "last 24 h" KPIs rely on the simulator once seed data is older than a day | `docker compose down -v` re-seeds fresh data |
 
 ---
+
+## Batch 8: Phase 14 (Testing & Security Hardening) + Phase 15 (DevOps & Deployment)
+
+Security review and its findings: [SECURITY.md §8](SECURITY.md#8-batch-8-security-review). Deployment, configuration,
+CI/CD and runbook: [DEPLOYMENT.md](DEPLOYMENT.md). Tests: [TESTING.md](TESTING.md).
+
+### Delivered
+| Area | What |
+|---|---|
+| Sessions | Security version in every access token: role and role-permission changes, disable, password change/reset, logout, sign-out everywhere, refresh-token theft and tenant suspension end access on the next request |
+| Multi-instance | Job leases for all seven background jobs; sign-in, password-link and ingest rate limits shared in PostgreSQL; last run per job on the System page |
+| Hardening | Trusted-proxy-only `X-Forwarded-For` (was spoofable in prod), request body limits, BCrypt 72-byte rule, append-only audit trigger, API CSP / Permissions-Policy / COOP / CORP / HSTS, metrics on a management port, JWT key rotation, first-owner bootstrap for `prod` |
+| Performance | Trigram and IP-prefix indexes so queue searches can use indexes for every OR branch; initial bundle 729 → 482 kB (transfer 168 → 120 kB) |
+| Tests | Endpoint security sweep, hardening ITs, rotation unit tests, browser E2E suite (28 checks), k6 performance smoke |
+| Containers | API and web images (non-root, read-only, health checks), Nginx with CSP and safe proxy headers, `docker-compose.prod.yml`, `prod,demo` profile |
+| CI/CD | `ci.yml` (backend, frontend, infrastructure lint, images + Trivy, E2E + k6 on the compose stack), `security.yml` (CodeQL, Gitleaks, Trivy, dependency review, ZAP), `deploy.yml` (GHCR with SBOM/provenance, staging, production behind approval, OIDC) |
+| Kubernetes / AWS | Kustomize base + staging/production overlays, monitoring component, `deploy.sh`; Terraform modules (VPC, EKS, RDS, secrets, GitHub OIDC) and two environments. Validated, not applied |
+
+### Batch 8 verification
+1. `./mvnw verify` (cybersoc-api) and `npx ng test --watch=false`, `npx ng build` (cybersoc-angular): the production
+   build reports an initial total of about 482 kB and no budget warning.
+2. Local stack as before: sign in as `tier1@cybersoc.example` in one browser; as `owner@cybersoc.example` in another,
+   **Administration → Users → tier1 → Sign out everywhere**. Click anything in the first browser: it is back on the
+   sign-in page at once (no 15-minute wait). Changing tier1's roles likewise changes the sidebar on the next action.
+3. **Administration → System**: each background job shows its last run and the instance that ran it.
+4. Production-like stack (DEPLOYMENT.md §4) with `SPRING_PROFILES_ACTIVE=prod,demo`: open http://localhost:8088,
+   sign in with the demo accounts; DevTools → Network shows the CSP on the document and `default-src 'none'` on API
+   responses; http://localhost:8088/actuator/prometheus is 404. Then `npm run e2e` (TESTING.md).
+5. Same stack with `SPRING_PROFILES_ACTIVE=prod` and `BOOTSTRAP_OWNER_EMAIL` on a new volume: the API log prints a
+   one-time activation link; no demo account exists.
+6. Read the workflows in `.github/workflows/`; nothing deploys until the repository variables in DEPLOYMENT.md §8 are set.
+
+### Known issues / not in scope
+See [SECURITY.md §7](SECURITY.md#7-open-items). The Kubernetes and Terraform code has not been applied to a cloud
+account, and the GitHub workflows have not run yet (they need a push).
 
 ## Batch 7: Phase 12 (Assets & Exposure) + Phase 13 (Reports & Administration)
 
