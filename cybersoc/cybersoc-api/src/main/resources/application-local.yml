@@ -52,6 +52,9 @@ cybersoc:
   exposures:
     maintenance:
       enabled: true                # hourly: expire risk acceptances, rescore assets (first run 20 s after start)
+  reports:
+    scheduler:
+      enabled: true                # generates scheduled reports every minute
 
 logging:
   level:

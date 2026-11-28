@@ -4,6 +4,7 @@ import { Observable, filter, map, startWith } from 'rxjs';
 
 import { AuthUser, ROLE_LABELS } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
+import { CurrentTenant, CurrentTenantService } from '../../core/services/current-tenant.service';
 
 @Component({
   selector: 'app-topbar',
@@ -24,12 +25,16 @@ export class TopbarComponent {
     map(() => TopbarComponent.deepestBreadcrumb(this.route))
   );
 
+  /** The signed-in user's organisation and its environment label (hidden on failure). */
+  readonly tenant$: Observable<CurrentTenant | null> = this.tenants.tenant$;
+
   signingOut = false;
 
   constructor(
     private readonly auth: AuthService,
     private readonly router: Router,
-    private readonly route: ActivatedRoute
+    private readonly route: ActivatedRoute,
+    private readonly tenants: CurrentTenantService
   ) {}
 
   roleLabel(user: AuthUser): string {

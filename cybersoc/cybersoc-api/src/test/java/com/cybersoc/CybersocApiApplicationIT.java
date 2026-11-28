@@ -23,7 +23,7 @@ class CybersocApiApplicationIT extends AbstractIntegrationTest {
         Integer versioned = jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class);
         String tenant = jdbc.queryForObject("SELECT name FROM tenants WHERE slug = 'enterprise-soc'", String.class);
-        Integer demoUsers = jdbc.queryForObject("SELECT count(*) FROM users WHERE email LIKE '%@cybersoc.example'",
+        Integer demoUsers = jdbc.queryForObject("SELECT count(*) FROM users WHERE email LIKE '%@cybersoc.example' AND status = 'ACTIVE'",
                 Integer.class);
         Integer alerts = jdbc.queryForObject("SELECT count(*) FROM alerts", Integer.class);
 
@@ -36,8 +36,8 @@ class CybersocApiApplicationIT extends AbstractIntegrationTest {
     @Test
     void everyRoleHasDashboardAccessAndOnlyOwnerHasEverything() {
         Integer rolesWithDashboard = jdbc.queryForObject("""
-                SELECT count(DISTINCT rp.role_id) FROM role_permissions rp
-                JOIN permissions p ON p.id = rp.permission_id WHERE p.code = 'dashboard.read'
+                SELECT count(DISTINCT rp.role_id) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id
+                JOIN permissions p ON p.id = rp.permission_id WHERE p.code = 'dashboard.read' AND r.tenant_id IS NULL
                 """, Integer.class);
         Integer ownerPermissions = jdbc.queryForObject("""
                 SELECT count(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id

@@ -28,5 +28,26 @@ public interface RefreshSessionRepository extends JpaRepository<RefreshSession, 
     int revokeFamily(@Param("familyId") UUID familyId, @Param("now") Instant now,
                      @Param("reason") RefreshSession.RevocationReason reason);
 
+    /** Revokes every active session of a user. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update RefreshSession s set s.revokedAt = :now, s.revokedReason = :reason
+            where s.userId = :userId and s.revokedAt is null
+            """)
+    int revokeAllForUser(@Param("userId") UUID userId, @Param("now") Instant now,
+                         @Param("reason") RefreshSession.RevocationReason reason);
+
+    /** Revokes every active session of a user except one login family (the session that changed the password). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update RefreshSession s set s.revokedAt = :now, s.revokedReason = :reason
+            where s.userId = :userId and s.revokedAt is null and s.familyId <> :keepFamily
+            """)
+    int revokeOthers(@Param("userId") UUID userId, @Param("keepFamily") UUID keepFamily, @Param("now") Instant now,
+                     @Param("reason") RefreshSession.RevocationReason reason);
+
+    @Query("select count(s) from RefreshSession s where s.userId = :userId and s.revokedAt is null and s.expiresAt > :now")
+    long countActive(@Param("userId") UUID userId, @Param("now") Instant now);
+
     long countByFamilyIdAndRevokedAtIsNull(UUID familyId);
 }

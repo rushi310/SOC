@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.cybersoc.audit.AuditService;
 import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.SecurityProperties;
+import com.cybersoc.tenant.TenantDirectory;
 import com.cybersoc.user.User;
 import com.cybersoc.user.UserRepository;
 import com.cybersoc.user.UserStatus;
@@ -39,6 +40,7 @@ class AuthServiceTest {
     private final TokenService tokens = mock(TokenService.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final AuditService audit = mock(AuditService.class);
+    private final TenantDirectory tenants = mock(TenantDirectory.class);
     private final SecurityProperties properties = new SecurityProperties(
             new SecurityProperties.Jwt("unit-test-secret-0123456789abcdef0123", "cybersoc-api", Duration.ofMinutes(15)),
             new SecurityProperties.RefreshToken("cs_refresh", true, Duration.ofDays(7), Duration.ofDays(30), Duration.ofSeconds(10)),
@@ -51,7 +53,8 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         when(encoder.encode(anyString())).thenReturn("$2a$04$dummy");
-        service = new AuthService(users, sessions, tokens, encoder, audit, properties, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new AuthService(users, sessions, tokens, encoder, audit, properties, Clock.fixed(NOW, ZoneOffset.UTC), tenants);
+        when(tenants.isActive(any())).thenReturn(true);
         user = new User(UUID.randomUUID(), "Analyst@Test.example", "Analyst", "$2a$04$real", NOW);
         ReflectionTestUtils.setField(user, "id", UUID.randomUUID());
         when(tokens.issueAccessToken(any())).thenReturn(new TokenService.AccessToken("jwt", NOW.plusSeconds(900), 900));

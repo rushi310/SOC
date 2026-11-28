@@ -12,8 +12,7 @@
     <span class="workspace-label">WORKSPACE</span>
     <div class="workspace-name">
       <mat-icon>domain</mat-icon>
-      <span>Enterprise SOC</span>
-      <mat-icon class="expand-icon">expand_more</mat-icon>
+      <span>{{ (tenant$ | async)?.name || 'Organisation' }}</span>
     </div>
   </div>
   <nav class="navigation" aria-label="Main navigation">

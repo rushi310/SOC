@@ -1,7 +1,7 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 
-import { Permission } from './core/auth/auth.models';
+import { ADMIN_PERMISSIONS, Permission } from './core/auth/auth.models';
 import { AuthGuard } from './core/guards/auth.guard';
 import { PermissionGuard } from './core/guards/permission.guard';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
@@ -15,6 +15,10 @@ const routes: Routes = [
   {
     path: 'login',
     loadChildren: () => import('./features/auth/auth.module').then((m) => m.AuthModule)
+  },
+  {
+    path: 'reset-password',
+    loadChildren: () => import('./features/auth/reset-password/reset-password.component').then((m) => m.ResetPasswordModule)
   },
   {
     path: '',
@@ -101,6 +105,26 @@ const routes: Routes = [
         data: { breadcrumb: 'Exposure', permissions: [Permission.ExposuresRead] },
         title: 'Exposure · CyberSOC',
         loadChildren: () => import('./features/exposure/exposure.module').then((m) => m.ExposureModule)
+      },
+      {
+        path: 'reports',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Reports', permissions: [Permission.ReportsRead] },
+        title: 'Reports · CyberSOC',
+        loadChildren: () => import('./features/reports/reports.module').then((m) => m.ReportsModule)
+      },
+      {
+        path: 'administration',
+        canActivate: [PermissionGuard],
+        data: { breadcrumb: 'Administration', permissions: ADMIN_PERMISSIONS },
+        title: 'Administration · CyberSOC',
+        loadChildren: () => import('./features/administration/administration.module').then((m) => m.AdministrationModule)
+      },
+      {
+        path: 'account',
+        data: { breadcrumb: 'Your account' },
+        title: 'Your account · CyberSOC',
+        loadChildren: () => import('./features/account/account.module').then((m) => m.AccountModule)
       },
       {
         path: 'forbidden',

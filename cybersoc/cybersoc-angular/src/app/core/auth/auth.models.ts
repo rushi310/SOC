@@ -60,6 +60,10 @@ export const Permission = {
   AuditRead: 'audit.read'
 } as const;
 
+/** Any of these opens the Administration section (each tab checks its own permission). */
+export const ADMIN_PERMISSIONS: readonly string[] = [Permission.UsersManage, Permission.RolesManage, Permission.TenantManage,
+  Permission.TenantsManage, Permission.SystemRead, Permission.AuditRead];
+
 export type PermissionCode = typeof Permission[keyof typeof Permission];
 
 export const ROLE_LABELS: Record<string, string> = {

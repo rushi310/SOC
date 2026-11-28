@@ -8,6 +8,7 @@ import com.cybersoc.common.exception.ResourceNotFoundException;
 import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.SecurityProperties;
+import com.cybersoc.tenant.TenantDirectory;
 import com.cybersoc.user.User;
 import com.cybersoc.user.UserRepository;
 import java.time.Clock;
@@ -44,11 +45,14 @@ public class AuthService {
     private final AuditService audit;
     private final SecurityProperties properties;
     private final Clock clock;
+    private final TenantDirectory tenants;
     /** Compared against when the account is unknown, so response time does not reveal whether it exists. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, RefreshSessionRepository sessions, TokenService tokens,
-                       PasswordEncoder passwordEncoder, AuditService audit, SecurityProperties properties, Clock clock) {
+                       PasswordEncoder passwordEncoder, AuditService audit, SecurityProperties properties, Clock clock,
+                       TenantDirectory tenants) {
+        this.tenants = tenants;
         this.users = users;
         this.sessions = sessions;
         this.tokens = tokens;
@@ -73,9 +77,11 @@ public class AuthService {
             auditLogin(null, email, Outcome.FAILURE, "UNKNOWN_USER", client);
             throw AuthenticationFailedException.invalidCredentials();
         }
-        if (!user.isActive() || user.isLocked(now)) {
+        if (!user.isActive() || user.isLocked(now) || !tenants.isActive(user.getTenantId())) {
             passwordEncoder.matches(password, dummyHash);
-            auditLogin(user, email, Outcome.FAILURE, user.isActive() ? "ACCOUNT_LOCKED" : "ACCOUNT_DISABLED", client);
+            String reason = !user.isActive() ? "ACCOUNT_" + user.getStatus().name()
+                    : user.isLocked(now) ? "ACCOUNT_LOCKED" : "TENANT_SUSPENDED";
+            auditLogin(user, email, Outcome.FAILURE, reason, client);
             throw AuthenticationFailedException.invalidCredentials();
         }
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
@@ -135,6 +141,10 @@ public class AuthService {
                 .orElseThrow(AuthenticationFailedException::invalidRefreshToken);
         if (!user.isActive()) {
             sessions.revokeFamily(current.getFamilyId(), now, RefreshSession.RevocationReason.USER_DISABLED);
+            throw AuthenticationFailedException.invalidRefreshToken();
+        }
+        if (!tenants.isActive(user.getTenantId())) {
+            sessions.revokeFamily(current.getFamilyId(), now, RefreshSession.RevocationReason.TENANT_SUSPENDED);
             throw AuthenticationFailedException.invalidRefreshToken();
         }
 

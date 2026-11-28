@@ -2,7 +2,12 @@ package com.cybersoc.auth;
 
 import com.cybersoc.auth.dto.AuthDtos.AuthResponse;
 import com.cybersoc.auth.dto.AuthDtos.AuthUserResponse;
+import com.cybersoc.auth.dto.AuthDtos.ChangePasswordRequest;
 import com.cybersoc.auth.dto.AuthDtos.LoginRequest;
+import com.cybersoc.auth.dto.AuthDtos.PasswordResetRequest;
+import com.cybersoc.auth.dto.AuthDtos.TokenRequest;
+import com.cybersoc.security.CurrentUser;
+import java.util.UUID;
 import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUserProvider;
 import com.cybersoc.security.LoginRateLimiter;
@@ -32,8 +37,14 @@ public class AuthController {
     private final LoginRateLimiter rateLimiter;
     private final CurrentUserProvider currentUserProvider;
 
+    private final PasswordService passwords;
+    private final RefreshSessionRepository sessions;
+
     public AuthController(AuthService authService, RefreshCookies refreshCookies, LoginRateLimiter rateLimiter,
-                          CurrentUserProvider currentUserProvider) {
+                          CurrentUserProvider currentUserProvider, PasswordService passwords,
+                          RefreshSessionRepository sessions) {
+        this.passwords = passwords;
+        this.sessions = sessions;
         this.authService = authService;
         this.refreshCookies = refreshCookies;
         this.rateLimiter = rateLimiter;
@@ -82,6 +93,36 @@ public class AuthController {
     @Operation(summary = "Current user profile")
     public AuthUserResponse me() {
         return authService.profile(currentUserProvider.require());
+    }
+
+    @PostMapping("/password-reset/inspect")
+    @Operation(summary = "Who a one-time password link is for (the token travels in the body, not the URL)")
+    public PasswordService.TokenInfo inspectLink(@Valid @RequestBody TokenRequest request, HttpServletRequest http) {
+        rateLimiter.check(ClientInfo.from(http).ipAddress());
+        return passwords.inspect(request.token());
+    }
+
+    @PostMapping("/password-reset")
+    @Operation(summary = "Set a password with a one-time activation or reset link; signs the account out everywhere")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody PasswordResetRequest request, HttpServletRequest http) {
+        ClientInfo client = ClientInfo.from(http);
+        rateLimiter.check(client.ipAddress());
+        passwords.reset(request.token(), request.newPassword(), client);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/password")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Change your own password; your other sessions are signed out")
+    public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request, HttpServletRequest http) {
+        ClientInfo client = ClientInfo.from(http);
+        rateLimiter.check(client.ipAddress());
+        CurrentUser user = currentUserProvider.require();
+        UUID keepFamily = refreshCookies.read(http).flatMap(token -> sessions.findByTokenHash(TokenService.hash(token)))
+                .filter(s -> s.getUserId().equals(user.userId()))
+                .map(RefreshSession::getFamilyId).orElse(null);
+        passwords.change(user, request.currentPassword(), request.newPassword(), keepFamily, client);
+        return ResponseEntity.noContent().build();
     }
 
     private AuthResponse respond(AuthService.AuthResult result, HttpServletResponse response) {

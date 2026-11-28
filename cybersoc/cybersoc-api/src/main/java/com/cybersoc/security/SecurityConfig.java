@@ -67,6 +67,8 @@ public class SecurityConfig {
             .requestCache(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                // One-time password links: authenticated by the token itself, rate limited per IP.
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/password-reset", "/api/v1/auth/password-reset/inspect").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/system/info").permitAll()
                 // Machine-to-machine ingestion: authenticated by the integration's ingest token, not a user JWT.
                 .requestMatchers(HttpMethod.POST, "/api/v1/ingest/events").permitAll()

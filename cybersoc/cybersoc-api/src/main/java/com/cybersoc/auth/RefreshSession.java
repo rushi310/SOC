@@ -20,7 +20,9 @@ import java.util.UUID;
 @Table(name = "refresh_sessions")
 public class RefreshSession {
 
-    public enum RevocationReason { ROTATED, LOGOUT, REUSE_DETECTED, USER_DISABLED }
+    public enum RevocationReason {
+        ROTATED, LOGOUT, REUSE_DETECTED, USER_DISABLED, PASSWORD_CHANGED, ADMIN_REVOKED, TENANT_SUSPENDED
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

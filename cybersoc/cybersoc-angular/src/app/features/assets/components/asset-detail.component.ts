@@ -132,7 +132,7 @@ interface View {
                 <div class="cs-card-header"><h3>History</h3></div>
                 <ol class="cs-timeline">
                   <li *ngFor="let e of state.data.history">
-                    <strong>{{ e.type | enumLabel }}</strong> <small>{{ e.createdAt | date: 'dd MMM, HH:mm' }} · {{ e.actorName || 'system' }}</small>
+                    <strong>{{ e.type | enumLabel }}</strong>&nbsp;<small>{{ e.createdAt | date: 'dd MMM, HH:mm' }} · {{ e.actorName || 'system' }}</small>
                     <div class="muted small">{{ describe(e) }}</div>
                   </li>
                 </ol>

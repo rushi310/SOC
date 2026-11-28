@@ -129,6 +129,31 @@ public class User {
         lastLoginAt = now;
     }
 
+    /** Sets a new password hash; clears any lockout. An invited user becomes active. */
+    public void changePassword(String newHash, Instant now) {
+        passwordHash = newHash;
+        passwordChangedAt = now;
+        failedLoginAttempts = 0;
+        lockedUntil = null;
+        if (status == UserStatus.INVITED) {
+            status = UserStatus.ACTIVE;
+        }
+    }
+
+    /** Lifts a temporary lockout after failed logins. */
+    public void unlock() {
+        failedLoginAttempts = 0;
+        lockedUntil = null;
+    }
+
+    public void rename(String displayName) {
+        this.displayName = displayName;
+    }
+
+    public Instant getPasswordChangedAt() {
+        return passwordChangedAt;
+    }
+
     public void assignRole(Role role) {
         roles.add(role);
     }

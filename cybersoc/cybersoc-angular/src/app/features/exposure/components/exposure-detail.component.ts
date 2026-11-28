@@ -105,7 +105,7 @@ type Panel = 'remediate' | 'false-positive' | 'accept' | 'reopen' | null;
                 </form>
                 <ol class="cs-timeline">
                   <li *ngFor="let h of state.data.history">
-                    <strong>{{ h.type | enumLabel }}</strong> <small>{{ h.createdAt | date: 'dd MMM, HH:mm' }} · {{ h.actorName || 'system' }}</small>
+                    <strong>{{ h.type | enumLabel }}</strong>&nbsp;<small>{{ h.createdAt | date: 'dd MMM, HH:mm' }} · {{ h.actorName || 'system' }}</small>
                     <div class="muted small" *ngIf="h.type === 'STATUS_CHANGED'">{{ h.fromValue | enumLabel }} → {{ h.toValue | enumLabel }}</div>
                     <div class="small" *ngIf="h.note">{{ h.note }}</div>
                   </li>

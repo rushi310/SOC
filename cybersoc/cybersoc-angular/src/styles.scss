@@ -317,7 +317,7 @@ a.cs-badge { text-decoration: none; }
 .tab { padding-top: 16px; }
 .tab .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; mat-form-field { width: 180px; } .grow { flex: 1 1 220px; } }
 .tab .simulated-note { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 12px; color: var(--cs-text-muted); }
-.tab .rows {
+.tab .rows, .tab.rows {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -579,8 +579,8 @@ a.kpi:hover { border-color: var(--cs-accent); }
 .overdue { color: #fb7185; font-weight: 500; }
 .metric-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .hbar { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr 56px; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0;
-  .track { height: 8px; border-radius: 4px; background: var(--cs-surface-elevated); overflow: hidden; }
-  .fill { height: 100%; background: var(--cs-accent); border-radius: 4px; }
+  .track { display: block; height: 8px; border-radius: 4px; background: var(--cs-surface-elevated); overflow: hidden; }
+  .fill { display: block; height: 100%; background: var(--cs-accent); border-radius: 4px; }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .value { text-align: right; font-variant-numeric: tabular-nums; } }
 .widget-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start;
@@ -592,3 +592,11 @@ a.kpi:hover { border-color: var(--cs-accent); }
   mat-checkbox { display: block; font-size: 12px; } }
 .json-details { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere;
   margin: 4px 0 0; color: var(--cs-text-muted); }
+// Top bar: organisation and environment label (kept here to stay within the component style budget)
+.topbar .environment-button { gap: 8px; font-size: 12px; cursor: default; }
+.topbar .tenant-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cs-text-strong); }
+.topbar .environment-label { font-size: 10px; letter-spacing: 0.4px; text-transform: uppercase; color: var(--cs-text-muted); }
+.topbar .status-dot[data-environment='STAGING'], .topbar .status-dot[data-environment='DEVELOPMENT'] { background: #fbbf24; }
+.topbar .status-dot[data-environment='DEMO'] { background: #60a5fa; }
+@media (max-width: 720px) { .topbar .tenant-name { display: none; } }
+.reason-input { width: 140px; padding: 4px 6px; border: 1px solid #25344a; border-radius: 4px; background: transparent; color: inherit; }

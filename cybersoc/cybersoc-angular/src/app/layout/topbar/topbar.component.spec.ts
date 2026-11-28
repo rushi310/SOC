@@ -8,7 +8,11 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+
+import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
+import { SharedModule } from '../../shared/shared.module';
 import { FakeAuthService, makeUser } from '../../testing/auth-testing';
 import { TopbarComponent } from './topbar.component';
 
@@ -21,7 +25,7 @@ describe('TopbarComponent', () => {
     await TestBed.configureTestingModule({
       declarations: [TopbarComponent],
       imports: [RouterTestingModule, MatMenuModule, MatIconModule, MatButtonModule, MatDividerModule,
-        MatTooltipModule, NoopAnimationsModule],
+        MatTooltipModule, NoopAnimationsModule, HttpClientTestingModule, SharedModule],
       providers: [{ provide: AuthService, useValue: auth }]
     }).compileComponents();
     fixture = TestBed.createComponent(TopbarComponent);
@@ -33,6 +37,18 @@ describe('TopbarComponent', () => {
 
     expect(fixture.nativeElement.textContent).toContain('Priya Raman');
     expect(fixture.componentInstance.roleLabel(auth.currentUser!)).toBe('SOC Manager');
+  });
+
+  it('shows the organisation and its environment label from the API', () => {
+    auth.signIn(makeUser());
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne(`${environment.apiBaseUrl}/tenant`)
+      .flush({ id: 't-1', slug: 'acme', name: 'Acme Corp', environment: 'STAGING', status: 'ACTIVE' });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Acme Corp');
+    expect(fixture.nativeElement.textContent).toContain('Staging');
+    expect(fixture.nativeElement.textContent).not.toContain('Production');
   });
 
   it('signs out through AuthService and returns to the login page', () => {

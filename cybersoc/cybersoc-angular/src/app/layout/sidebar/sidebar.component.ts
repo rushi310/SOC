@@ -1,13 +1,14 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Output } from '@angular/core';
 
-import { Permission } from '../../core/auth/auth.models';
+import { ADMIN_PERMISSIONS, Permission } from '../../core/auth/auth.models';
+import { CurrentTenantService } from '../../core/services/current-tenant.service';
 
 interface NavigationItem {
   label: string;
   icon: string;
   route: string;
   /** Shown only to users holding this permission (UX; the API enforces it too). */
-  permission: string;
+  permission: string | readonly string[];
 }
 
 @Component({
@@ -17,6 +18,11 @@ interface NavigationItem {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SidebarComponent {
+  /** The signed-in user's organisation (the workspace is never hard-coded). */
+  readonly tenant$ = this.tenants.tenant$;
+
+  constructor(private readonly tenants: CurrentTenantService) {}
+
   /** Emitted when a link is clicked, so the mobile drawer can close. */
   @Output() readonly navigated = new EventEmitter<void>();
 
@@ -31,6 +37,8 @@ export class SidebarComponent {
     { label: 'Automation', icon: 'account_tree', route: '/playbooks', permission: Permission.PlaybooksRead },
     { label: 'Assets', icon: 'devices', route: '/assets', permission: Permission.AssetsRead },
     { label: 'Exposure', icon: 'shield', route: '/exposure', permission: Permission.ExposuresRead },
-    { label: 'Integrations', icon: 'hub', route: '/integrations', permission: Permission.IntegrationsRead }
+    { label: 'Integrations', icon: 'hub', route: '/integrations', permission: Permission.IntegrationsRead },
+    { label: 'Reports', icon: 'summarize', route: '/reports', permission: Permission.ReportsRead },
+    { label: 'Administration', icon: 'admin_panel_settings', route: '/administration', permission: ADMIN_PERMISSIONS }
   ];
 }

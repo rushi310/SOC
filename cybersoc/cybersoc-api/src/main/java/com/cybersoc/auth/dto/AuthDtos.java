@@ -32,6 +32,31 @@ public final class AuthDtos {
         }
     }
 
+    public record TokenRequest(@NotBlank @Size(max = 100) String token) {
+
+        @Override
+        public String toString() {
+            return "TokenRequest[token=***]";
+        }
+    }
+
+    public record PasswordResetRequest(@NotBlank @Size(max = 100) String token, @NotBlank @Size(max = 128) String newPassword) {
+
+        @Override
+        public String toString() {
+            return "PasswordResetRequest[token=***, newPassword=***]";
+        }
+    }
+
+    public record ChangePasswordRequest(@NotBlank @Size(max = 128) String currentPassword,
+                                        @NotBlank @Size(max = 128) String newPassword) {
+
+        @Override
+        public String toString() {
+            return "ChangePasswordRequest[***]";
+        }
+    }
+
     /** Body of login and refresh. The refresh token is NOT here: it travels only in the HttpOnly cookie. */
     public record AuthResponse(String accessToken, String tokenType, long expiresIn, AuthUserResponse user) {}
 }

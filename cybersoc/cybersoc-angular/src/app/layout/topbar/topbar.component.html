@@ -15,20 +15,12 @@
     <!-- Right: environment and user -->
     <div class="topbar-right">
 
-        <!-- Environment selector: display only until multi-environment support (Phase 13). -->
-        <button mat-button class="environment-button" [matMenuTriggerFor]="environmentMenu"
-                matTooltip="Environment switching arrives with tenant administration (Phase 13)">
-            <span class="status-dot"></span>
-            <span>Production</span>
-            <mat-icon>expand_more</mat-icon>
-        </button>
-
-        <mat-menu #environmentMenu="matMenu">
-            <button mat-menu-item disabled>
-                <span class="status-dot"></span>
-                Production
-            </button>
-        </mat-menu>
+        <!-- The signed-in user's organisation and its environment label (set by an administrator). -->
+        <div class="environment-button" *ngIf="tenant$ | async as tenant" [matTooltip]="'Organisation: ' + tenant.name">
+            <span class="status-dot" [attr.data-environment]="tenant.environment"></span>
+            <span class="tenant-name">{{ tenant.name }}</span>
+            <span class="environment-label">{{ tenant.environment | enumLabel }}</span>
+        </div>
 
         <ng-container *ngIf="user$ | async as user">
             <button mat-button class="profile-button" [matMenuTriggerFor]="profileMenu" aria-label="User menu">
@@ -44,6 +36,10 @@
                     <small class="role">{{ roleLabel(user) }}</small>
                 </div>
                 <mat-divider></mat-divider>
+                <a mat-menu-item routerLink="/account">
+                    <mat-icon>manage_accounts</mat-icon>
+                    Your account
+                </a>
                 <button mat-menu-item (click)="logout()" [disabled]="signingOut">
                     <mat-icon>logout</mat-icon>
                     Sign out

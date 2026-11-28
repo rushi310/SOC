@@ -52,6 +52,13 @@ public class UserDirectoryService {
         return found.get(0);
     }
 
+    /** Whether an ACTIVE user of the tenant currently holds a permission (from the database, not a token). */
+    @Transactional(readOnly = true)
+    public boolean hasPermission(UUID tenantId, UUID userId, String permission) {
+        return !jdbc.query(ELIGIBLE + " AND u.id = :userId", params(tenantId, permission).addValue("userId", userId),
+                (rs, i) -> rs.getObject("id", UUID.class)).isEmpty();
+    }
+
     private static MapSqlParameterSource params(UUID tenantId, String permission) {
         return new MapSqlParameterSource("tenantId", tenantId).addValue("permission", permission);
     }

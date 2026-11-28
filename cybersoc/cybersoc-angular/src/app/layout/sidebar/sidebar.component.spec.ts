@@ -1,3 +1,4 @@
+import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterTestingModule } from '@angular/router/testing';
@@ -18,7 +19,7 @@ describe('SidebarComponent', () => {
     auth = new FakeAuthService();
     await TestBed.configureTestingModule({
       declarations: [SidebarComponent],
-      imports: [RouterTestingModule, MatIconModule, SharedModule],
+      imports: [RouterTestingModule, MatIconModule, SharedModule, HttpClientTestingModule],
       providers: [{ provide: AuthService, useValue: auth }]
     }).compileComponents();
     fixture = TestBed.createComponent(SidebarComponent);
@@ -33,12 +34,19 @@ describe('SidebarComponent', () => {
 
   it('shows every section to a user with all permissions', () => {
     auth.signIn(makeUser(['dashboard.read', 'alerts.read', 'incidents.read', 'investigations.read', 'intel.read',
-      'hunts.read', 'detections.read', 'playbooks.read', 'integrations.read', 'assets.read', 'exposures.read']));
+      'hunts.read', 'detections.read', 'playbooks.read', 'integrations.read', 'assets.read', 'exposures.read', 'reports.read', 'audit.read']));
     fixture.detectChanges();
 
-    expect(labels().length).toBe(11);
+    expect(labels().length).toBe(13);
     expect(labels().slice(5)).toEqual(['Threat Hunting', 'Detection Engineering', 'Automation', 'Assets', 'Exposure',
-      'Integrations']);
+      'Integrations', 'Reports', 'Administration']);
+  });
+
+  it('shows Administration to holders of any administration permission', () => {
+    auth.signIn(makeUser(['system.read']));
+    fixture.detectChanges();
+
+    expect(labels()).toEqual(['Administration']);
   });
 
   it('emits navigated when a link is clicked (closes the mobile drawer)', () => {

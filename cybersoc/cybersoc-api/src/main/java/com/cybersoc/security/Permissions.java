@@ -50,6 +50,18 @@ public final class Permissions {
     public static final String EXPOSURES_READ = "exposures.read";
     /** Added by V13: record exposures, run simulated scans and work remediation. */
     public static final String EXPOSURES_MANAGE = "exposures.manage";
+    /** Added by V14: view and generate reports and dashboards (only types whose data the user may read). */
+    public static final String REPORTS_READ = "reports.read";
+    /** Added by V14: create, edit, schedule and delete reports and dashboards. */
+    public static final String REPORTS_MANAGE = "reports.manage";
+    /** Added by V15: create and edit custom roles of the tenant. */
+    public static final String ROLES_MANAGE = "roles.manage";
+    /** Added by V15: change the settings of the caller's own tenant. */
+    public static final String TENANT_MANAGE = "tenant.manage";
+    /** Added by V15: create, suspend and reactivate tenants (only from the platform operator tenant). */
+    public static final String TENANTS_MANAGE = "tenants.manage";
+    /** Added by V15: view system status (version, migrations, schedulers, data volumes). */
+    public static final String SYSTEM_READ = "system.read";
     /** Deploy, enable and disable detection rules (from V2). */
     public static final String DETECTIONS_DEPLOY = "detections.deploy";
     public static final String USERS_MANAGE = "users.manage";

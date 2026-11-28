@@ -26,6 +26,15 @@ public class CurrentUserProvider {
         return auth != null && auth.getAuthorities().stream().anyMatch(a -> permission.equals(a.getAuthority()));
     }
 
+    /** Every permission in the caller's token. */
+    public java.util.Set<String> permissions() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            return java.util.Set.of();
+        }
+        return auth.getAuthorities().stream().map(a -> a.getAuthority()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     public Optional<CurrentUser> find() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth instanceof JwtAuthenticationToken token) {
