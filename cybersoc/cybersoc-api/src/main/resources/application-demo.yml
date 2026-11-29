@@ -21,6 +21,7 @@ cybersoc:
   simulator:
     enabled: true
     tenant-slug: enterprise-soc
+    interval-ms: 20000
   integrations:
     secret-key: ${CONNECTOR_SECRET_KEY:}
     health-checks:

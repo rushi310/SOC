@@ -143,18 +143,26 @@ try {
   const forged = await fetch(`${BASE}/api/v1/auth/me`, { headers: { Authorization: 'Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.' } });
   check('an unsigned token is refused', forged.status === 401);
 
-  // 2. Sign-in errors are generic
-  await go('/login');
-  await waitFor("document.querySelector('input[formcontrolname=email]')");
-  await typeInto('input[formcontrolname=email]', 'tier1@cybersoc.example');
-  await typeInto('input[formcontrolname=password]', 'wrong-password-123');
-  await click('button[type=submit]');
-  check('wrong password shows a generic error', await waitFor("/invalid email or password/i.test(document.body.innerText)"));
+  // 2. Sign-in errors are generic (retries when an earlier run has used up the per-IP limit)
+  let generic = false;
+  for (let attempt = 0; attempt < 6 && !generic; attempt++) {
+    await go('/login');
+    await waitFor("document.querySelector('input[formcontrolname=email]')");
+    await typeInto('input[formcontrolname=email]', 'tier1@cybersoc.example');
+    await typeInto('input[formcontrolname=password]', 'wrong-password-123');
+    await click('button[type=submit]');
+    generic = await waitFor("/invalid email or password/i.test(document.body.innerText)", 8000);
+    if (!generic) {
+      if (!/too many/i.test(await text())) break;
+      await sleep(15000);
+    }
+  }
+  check('wrong password shows a generic error', generic, await text());
 
   // 3. Manager: dashboard, queue, lazy features with Material
   check('manager signs in', await signIn('manager@cybersoc.example'));
   check('dashboard renders live KPIs', await waitFor("/Command Center/.test(document.body.innerText) && document.querySelectorAll('.kpi-card, .cs-card').length > 2", 15000));
-  check('top bar shows the organisation', /Enterprise SOC/.test(await text()));
+  check('top bar shows the organisation', await waitFor("/Enterprise SOC/.test(document.querySelector('.topbar .tenant-name')?.textContent ?? '')"));
   await shot('01-dashboard');
   await go('/alerts');
   check('alert queue lists synthetic alerts', await waitFor("document.querySelectorAll('tr.mat-row, tr[mat-row]').length > 0", 15000));

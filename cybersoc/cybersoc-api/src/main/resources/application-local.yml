@@ -37,7 +37,7 @@ cybersoc:
   simulator:
     enabled: true                  # SIMULATED connector runtime: synthetic events and alerts through ingestion
     tenant-slug: enterprise-soc
-    interval: 20s
+    interval-ms: 20000              # one synthetic batch every 20 s (the key read by SimulatedConnectorRuntime)
   integrations:
     # Encrypts connector secrets (AES-256-GCM). Optional: without it, secrets cannot be stored. Never commit a value.
     secret-key: ${CONNECTOR_SECRET_KEY:}
