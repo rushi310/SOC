@@ -59,7 +59,7 @@ HS256, signed with `JWT_SECRET` (≥ 32 bytes, environment only in prod).
 ## Audit: `/api/v1/audit-logs`
 | Method | Path | Permission | Description |
 |---|---|---|---|
-| GET | `/audit-logs?page=0&size=20` | `audit.read` | Tenant's audit events, newest first (`size` ≤ 100) |
+| GET | `/audit-logs?page=0&size=20` | `audit.read` | Tenant's audit events, newest first (`size` ≤ 100); `outcome` = `SUCCESS`, `FAILURE` or `REQUESTED` (recorded, unconfirmed; see [PLAYBOOK_EXECUTION](PLAYBOOK_EXECUTION.md#reading-the-audit-trail)) |
 
 ## Dashboard: `/api/v1/dashboard` (all require `dashboard.read`)
 

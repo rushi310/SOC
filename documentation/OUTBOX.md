@@ -42,7 +42,7 @@ handling waits for `claim-timeout`).
 | `publish-enabled` | `CYBERSOC_OUTBOX_PUBLISH_ENABLED` | `false` |
 | `dispatch-enabled` | `CYBERSOC_OUTBOX_DISPATCH_ENABLED` | `false` |
 | `interval-ms`, `batch-size` | | 1000, 100 |
-| `claim-timeout`, `max-attempts` | | 5m, 10 |
+| `claim-timeout`, `max-attempts` | | 30s, 10 |
 | `first-backoff`, `max-backoff`, `retention` | | 5s, 15m, 7d |
 
 **Switch on:** enable dispatch first, then publish. **Switch off:** disable publish, wait until

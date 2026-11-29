@@ -39,7 +39,7 @@ variable (`RequiredConfigurationCheck`).
 | `CYBERSOC_SECURITY_REFRESH_TOKEN_COOKIE_SECURE` | no (true) | `false` only for plain-HTTP tests on localhost |
 | `DB_POOL_SIZE` | no (10) | Hikari pool size per replica |
 | `CYBERSOC_OUTBOX_PUBLISH_ENABLED`, `CYBERSOC_OUTBOX_DISPATCH_ENABLED` | no (false) | Transactional outbox; switch-on and switch-off order in [OUTBOX.md](OUTBOX.md) |
-| `CYBERSOC_PLAYBOOKS_EXECUTION_MODE`, `CYBERSOC_PLAYBOOKS_EMERGENCY_STOP` | no (`legacy`, `false`) | [PLAYBOOK_EXECUTION.md](PLAYBOOK_EXECUTION.md) |
+| `CYBERSOC_PLAYBOOKS_EXECUTION_MODE`, `CYBERSOC_PLAYBOOKS_EMERGENCY_STOP` | no (`isolated`, `false`) | [PLAYBOOK_EXECUTION.md](PLAYBOOK_EXECUTION.md) |
 
 **Upgrade to V17 and rollback:** back up first. V17 and V18 only add tables. An image older than Phase 18 started with the
 `demo` or `local` profile refuses a V17 database unless `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=*:missing,*:future` is set

@@ -45,6 +45,8 @@ services:
   api:
     <<: *hardening
     image: ${API_IMAGE:-cybersoc-api:local}
+    # Requests and playbook actions in progress may finish (the default of 10 s is too short for that).
+    stop_grace_period: 45s
     build:
       context: ../../cybersoc/cybersoc-api
     depends_on:

@@ -16,7 +16,8 @@ updated docs, a completion report and a stop for review.
 | 9 | 16 | Documentation verified against the code, diagrams, ERD, API reference, guides, screenshots, portfolio; fix of three jobs that never ran | ✅ Approved, committed |
 | | 17 | Microservices architecture audit ([report](MICROSERVICES_AUDIT.md)) | ✅ Approved |
 | | 18 | Foundations in the monolith: Spring Boot 4.1.3, boundary tests, outbox, API contract tests, security design | ✅ Approved, committed |
-| | 19 (19.1–19.5) | Playbook readiness: safe execution outside transactions, ledger, recovery, safety classes, suspension, emergency stop ([design](PLAYBOOK_EXECUTION.md)); `legacy` still the default | ✅ Done (Review A) |
+| | 19 (19.1–19.5) | Playbook readiness: safe execution outside transactions, ledger, recovery, safety classes, suspension, emergency stop ([design](PLAYBOOK_EXECUTION.md)); Review A approved | ✅ Approved |
+| | 19.6 | `isolated` is the default; health checks and enrichment outside transactions; audit reading; faster recovery | ✅ Done (awaiting review) |
 
 ## Phase 1: what was delivered
 
