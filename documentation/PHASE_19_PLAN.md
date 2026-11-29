@@ -1,7 +1,8 @@
 # Phase 19 Implementation Plan: Playbook Readiness
 
-> Status: **plan only, awaiting approval** (2026-11-29, branch `feature/phase-18-foundations`, commit `4caed8d`). No code,
-> schema, container or Git history was changed. Evidence: code reading, plus read-only catalogue queries on the isolated demo
+> Status: 19.1–19.5 approved and implemented ([PLAYBOOK_EXECUTION.md](PLAYBOOK_EXECUTION.md)); the rest is a plan. Differences from the
+> plan: P2 was confirmed for the worker only; an unknown outcome **pauses** the run for an independent approval instead of failing it, so no
+> API change was needed for confirmation. Written for commit `4caed8d`. Evidence: code reading, plus read-only catalogue queries on the isolated demo
 > database. Findings marked *(by reading)* were not reproduced by a test; step 19.1 does that first.
 
 Contents: [1 Findings](#1-current-state-findings) · [2 Files](#2-files-and-classes-involved) · [3 Sequence](#3-proposed-implementation-sequence) ·

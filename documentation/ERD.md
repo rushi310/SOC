@@ -1,6 +1,6 @@
 # CyberSOC Enterprise: Entity-relationship diagrams
 
-> Generated from the live schema after all Flyway migrations (V1–V17): 73 tables. Column details, constraints and
+> Generated from the live schema after all Flyway migrations (V1–V18): 76 tables. Column details, constraints and
 > indexes: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md). Each diagram shows keys and the columns that drive behaviour.
 
 **Conventions for every diagram**
@@ -604,6 +604,39 @@ erDiagram
         varchar name
         uuid owner_id FK
         bigint version
+    }
+    playbook_run_work {
+        uuid run_id PK
+        uuid tenant_id
+        uuid initiated_by
+        uuid actor_user_id
+        timestamptz due_at
+        timestamptz progress_at
+        integer failures
+        uuid lease_token
+        timestamptz lease_until
+    }
+    playbook_action_executions {
+        uuid id PK
+        uuid tenant_id
+        uuid run_id
+        uuid run_step_id
+        integer attempt_no
+        integer generation
+        varchar safety
+        varchar idempotency_key
+        varchar status
+        uuid claim_token
+        timestamptz deadline_at
+        varchar resolution
+        uuid resolved_by
+    }
+    playbook_automation_stops {
+        uuid tenant_id PK
+        boolean stopped
+        varchar reason
+        uuid changed_by
+        timestamptz changed_at
     }
     outbox_events {
         uuid id PK

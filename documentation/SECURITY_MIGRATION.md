@@ -40,7 +40,7 @@ only from step 4.
 3. Remove the old public key after 20 minutes.
 
 Planned: every 90 days. **Emergency** (private key leaked): remove the old key at once, shorten the verifiers' cache by a
-forced refresh, and raise every `security_version`. All users need one refresh; services reject old tokens as soon as
+forced refresh, and raise every `security_version` (this makes clients refresh; only removing the key stops forged tokens). All users need one refresh; services reject old tokens as soon as
 their key cache refreshes (at most 5 minutes; verifiers refetch on an unknown `kid`, at most once per 30 s).
 
 ## 3. Session revocation
@@ -83,7 +83,7 @@ Thirteen cross-service foreign keys (and 61 to `users`) will disappear at servic
 | Detection | Nightly reconciliation of references against their owners; every mismatch is an alert |
 | Tests | `TenantIsolationIT` and the endpoint sweep run per service; a two-tenant test for every internal endpoint and consumer |
 
-Five foreign keys already omit the tenant (`alerts.assignee_id`, `alerts.integration_id`, `incidents.assignee_id`,
+Thirteen foreign keys between tenant tables omit the tenant; five of them matter most (`alerts.assignee_id`, `alerts.integration_id`, `incidents.assignee_id`,
 `audit_logs.actor_user_id`, `password_tokens.created_by`). They should become composite in a separate, tested migration.
 
 ## 6. Authorization

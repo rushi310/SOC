@@ -50,7 +50,7 @@ flowchart LR
   permissions across 8 system roles plus custom roles, append-only audit log. [SECURITY.md](documentation/SECURITY.md)
 - **Tenant isolation:** tenant only from the verified token, predicates in every query, composite foreign keys.
 - **Multi-instance:** shared rate limits and job leases in PostgreSQL.
-- **Size:** 255 API operations, 73 tables, 17 migrations, 15 lazy-loaded Angular features.
+- **Size:** 258 API operations, 76 tables, 18 migrations, 15 lazy-loaded Angular features.
 
 More: [ARCHITECTURE.md](documentation/ARCHITECTURE.md) · [ERD.md](documentation/ERD.md) · [API_REFERENCE.md](documentation/API_REFERENCE.md)
 
@@ -94,7 +94,7 @@ Open http://localhost:8088 and sign in with the `DEMO_USER_PASSWORD` you chose:
 
 | Suite | Result (2026-11-29, local) |
 |---|---|
-| Backend unit / integration (Testcontainers, PostgreSQL 16) | 237 / 221 passing |
+| Backend unit / integration (Testcontainers, PostgreSQL 16) | 241 / 275 passing |
 | Angular specs | 228 passing |
 | Browser end-to-end against the Docker stack | 28 / 28, three consecutive runs |
 | k6 smoke: 20 virtual users, laptop, synthetic data | 5,653 requests, 0 failed, p95 33 ms (not a capacity test) |
@@ -122,7 +122,7 @@ Full list with plans: [SECURITY.md §7](documentation/SECURITY.md#7-open-items).
 | [API_SPEC](documentation/API_SPEC.md) · [API_REFERENCE](documentation/API_REFERENCE.md) · [openapi.json](documentation/api/openapi.json) | Contracts, every endpoint with its permission |
 | [TESTING](documentation/TESTING.md) · [DEPLOYMENT](documentation/DEPLOYMENT.md) · [guides](documentation/guides/) | Tests, operations, installation |
 | [Alerts and incidents](documentation/ALERTS_AND_INCIDENTS.md) · [Investigations and intelligence](documentation/INVESTIGATIONS_AND_THREAT_INTEL.md) · [Hunting and detection](documentation/HUNTING_AND_DETECTION.md) · [Automation and integrations](documentation/AUTOMATION_AND_INTEGRATIONS.md) · [Assets, reports, administration](documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md) | Feature designs |
-| [MICROSERVICES_AUDIT](documentation/MICROSERVICES_AUDIT.md) · [OUTBOX](documentation/OUTBOX.md) · [SECURITY_MIGRATION](documentation/SECURITY_MIGRATION.md) | Microservices audit and roadmap (proposal), transactional outbox, security design (not implemented) |
+| [MICROSERVICES_AUDIT](documentation/MICROSERVICES_AUDIT.md) · [OUTBOX](documentation/OUTBOX.md) · [PLAYBOOK_EXECUTION](documentation/PLAYBOOK_EXECUTION.md) · [SECURITY_MIGRATION](documentation/SECURITY_MIGRATION.md) | Microservices audit and roadmap (proposal), transactional outbox, security design (not implemented) |
 | [DEVELOPMENT_PHASES](documentation/DEVELOPMENT_PHASES.md) | How it was built, batch by batch |
 | [Portfolio](documentation/portfolio/) | Case study, summary, resume bullets |
 

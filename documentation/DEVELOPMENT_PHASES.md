@@ -15,7 +15,8 @@ updated docs, a completion report and a stop for review.
 | 8 | 14 + 15 | Security review and hardening (immediate revocation, multi-instance jobs and rate limits, proxy trust, headers, limits), bundle size, E2E/performance/security tests; Docker images, production compose, CI/CD, Kubernetes, Terraform/AWS, monitoring | ✅ Approved, committed |
 | 9 | 16 | Documentation verified against the code, diagrams, ERD, API reference, guides, screenshots, portfolio; fix of three jobs that never ran | ✅ Approved, committed |
 | | 17 | Microservices architecture audit ([report](MICROSERVICES_AUDIT.md)) | ✅ Approved |
-| | 18 | Foundations in the monolith: Spring Boot 4.1.3, boundary tests, outbox, API contract tests, security design | ✅ Done (awaiting review) |
+| | 18 | Foundations in the monolith: Spring Boot 4.1.3, boundary tests, outbox, API contract tests, security design | ✅ Approved, committed |
+| | 19 (19.1–19.5) | Playbook readiness: safe execution outside transactions, ledger, recovery, safety classes, suspension, emergency stop ([design](PLAYBOOK_EXECUTION.md)); `legacy` still the default | ✅ Done (Review A) |
 
 ## Phase 1: what was delivered
 
@@ -127,6 +128,16 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 | Demo data ages: "last 24 h" KPIs rely on the simulator once seed data is older than a day | `docker compose down -v` re-seeds fresh data |
 
 ---
+
+## Phase 19 (19.1–19.5): playbook readiness
+
+| Area | What |
+|---|---|
+| Reproduced first | 7 of 9 required behaviours failed on the Phase 18 code. Double execution by simultaneous approvals or retries, expected in the plan, did **not** occur (an implicit flush locked the row); by the worker it did |
+| 19.2 | Explicit run locks; suspended tenants: no ingestion, detection, automation, scheduled reports or health checks |
+| 19.3–19.5 | `isolated` mode: gateway outside transactions, V18 ledger, worker and recovery, safety classes, independent decisions, emergency stop. Outbox only enqueues |
+| Found while testing | A run stopped at a *continue on failure* step could not be retried (fixed); 5-minute job leases delayed recovery after a crash (now 30 s and 1 min) |
+| Verified | Both modes; API killed six times under load; upgrade and rollback on disposable databases; unknown-outcome decision in the unchanged UI |
 
 ## Phase 18: foundations for microservices (inside the monolith)
 

@@ -31,8 +31,10 @@ flowchart LR
 
 **Guarantee:** at least once, not strictly ordered (a retry can arrive after a newer event). Consumers must tolerate both.
 
-**Not guaranteed:** a playbook's connector action runs inside the run's transaction. If that transaction fails after the
-action, a retry repeats the action. Harmless with simulated connectors; it **must be resolved before Playbook is extracted**.
+**Playbooks (Phase 19):** the consumer only *enqueues* runs; the [isolated executor](PLAYBOOK_EXECUTION.md) executes them afterwards.
+A consumer that cannot act now (suspended tenant, emergency stop) throws `DeliveryDeferredException`: the event waits without
+using up attempts. The dispatcher's job lease is 30 s, so a killed instance delays delivery only briefly (the event it was
+handling waits for `claim-timeout`).
 
 ## Configuration
 | Setting (`cybersoc.outbox.*`) | Environment | Default |
