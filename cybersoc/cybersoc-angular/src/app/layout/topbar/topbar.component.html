@@ -12,9 +12,10 @@
         </nav>
     </div>
 
+    <!-- Right: environment and user -->
     <div class="topbar-right">
 
-       
+        <!-- The signed-in user's organisation and its environment label (set by an administrator). -->
         <div class="environment-button" *ngIf="tenant$ | async as tenant" [title]="'Organisation: ' + tenant.name">
             <span class="status-dot" [attr.data-environment]="tenant.environment"></span>
             <span class="tenant-name">{{ tenant.name }}</span>
@@ -46,5 +47,6 @@
                 </button>
             </div>
         </div>
+
     </div>
 </header>
