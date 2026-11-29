@@ -15,7 +15,7 @@ spring:
     # Synthetic demo data lives in db/seed and is applied ONLY in local/test.
     locations: classpath:db/migration,classpath:db/seed
     # Seed files may be renamed between versions; do not fail on a seed that no longer exists.
-    ignore-migration-patterns: "*:missing"
+    ignore-migration-patterns: "*:missing,*:future"   # future: an older version must start on a newer database (rollback)
     placeholders:
       # Password for the synthetic demo users; R__02_demo_users.sql stores only its BCrypt hash.
       demo_password: ${DEMO_USER_PASSWORD}

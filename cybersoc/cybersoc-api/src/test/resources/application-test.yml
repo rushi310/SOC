@@ -4,7 +4,7 @@
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/seed
-    ignore-migration-patterns: "*:missing"
+    ignore-migration-patterns: "*:missing,*:future"
     placeholders:
       demo_password: ${random.uuid}  # generated per run; tests never sign in as a demo user
 

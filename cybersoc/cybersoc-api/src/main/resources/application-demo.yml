@@ -7,7 +7,7 @@
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/seed
-    ignore-migration-patterns: "*:missing"
+    ignore-migration-patterns: "*:missing,*:future"   # future: an older version must start on a newer database (rollback)
     placeholders:
       demo_password: ${DEMO_USER_PASSWORD}
 
