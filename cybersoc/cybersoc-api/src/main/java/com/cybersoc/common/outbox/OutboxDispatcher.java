@@ -144,6 +144,9 @@ public class OutboxDispatcher {
                 count(claim, "delivered");
             }
             return Boolean.TRUE.equals(done);
+        } catch (DeliveryDeferredException e) {
+            transactions.executeWithoutResult(status -> defer(claim, e));
+            return false;
         } catch (RuntimeException e) {
             transactions.executeWithoutResult(status -> fail(claim, e));
             return false;
@@ -169,6 +172,16 @@ public class OutboxDispatcher {
                 UPDATE outbox_deliveries SET status = 'DONE', completed_at = :now, last_error = NULL
                  WHERE event_id = :event AND consumer = :consumer""",
                 key(claim).addValue("now", Timestamp.from(clock.instant())));
+    }
+
+    /** Gives the attempt back and waits: a deferred event never becomes DEAD for waiting. */
+    private void defer(Claim claim, DeliveryDeferredException e) {
+        jdbc.update("""
+                UPDATE outbox_deliveries
+                   SET attempts = greatest(attempts - 1, 0), next_attempt_at = :next, last_error = :error, claim_token = NULL
+                 WHERE event_id = :event AND consumer = :consumer AND claim_token = :token AND status = 'PENDING'""",
+                key(claim).addValue("next", Timestamp.from(clock.instant().plus(e.delay())))
+                        .addValue("error", "Deferred: " + e.getMessage()));
     }
 
     private void fail(Claim claim, RuntimeException e) {

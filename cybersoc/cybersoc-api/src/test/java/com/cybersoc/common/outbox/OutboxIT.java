@@ -229,6 +229,24 @@ class OutboxIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aDeferredDeliveryWaitsWithoutUsingUpItsAttempts() {
+        UUID a = append();
+        recorder.behaviour = m -> {
+            throw new DeliveryDeferredException("not now", java.time.Duration.ofMinutes(1));
+        };
+        for (int i = 0; i < 6; i++) {
+            makeDue();
+            dispatcher.dispatchDue();
+        }
+        assertThat(delivery(a)).containsEntry("status", "PENDING").containsEntry("attempts", 0)
+                .containsEntry("last_error", "Deferred: not now");
+        recorder.behaviour = m -> {};
+        makeDue();
+        dispatcher.dispatchDue();
+        assertThat(delivery(a)).containsEntry("status", "DONE");
+    }
+
+    @Test
     void theConsumersDatabaseWorkRollsBackWithAFailure() {
         UUID a = append();
         String slug = "outbox-" + a.toString().substring(0, 8);
