@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <p>Access tokens carry the user's permissions so requests need no role lookup, but that alone means a role change,
  * a disabled account or a stolen session would keep working until the token expires (15 minutes). Every token
  * therefore also carries {@code users.security_version} ("sv"). Changes that must end access at once call one of the
- * {@code invalidate*} methods, which increment it; {@link #check} refuses a token whose version is older, whose user is
+ * {@code invalidate*} methods, which increment it; {@link #check} refuses a token whose version differs, whose user is
  * no longer active, or whose tenant is suspended. The browser then refreshes once and receives a token with the
  * current permissions, or is signed out if its session was revoked.
  *
@@ -40,7 +40,7 @@ public class SessionGuard {
     /** Why a token was refused; the code is logged, the client only sees 401. */
     public enum Refusal { STALE_PERMISSIONS, USER_INACTIVE, TENANT_SUSPENDED, UNKNOWN_USER }
 
-    record State(long securityVersion, boolean userActive, boolean tenantActive, Instant loadedAt) {}
+    record State(UUID tenantId, long securityVersion, boolean userActive, boolean tenantActive, Instant loadedAt) {}
 
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
@@ -64,6 +64,10 @@ public class SessionGuard {
     /** Empty when the token may be used; otherwise why not. */
     public Optional<Refusal> check(UUID userId, UUID tenantId, long tokenVersion) {
         State state = state(userId, tenantId);
+        if (state != null && tokenVersion > state.securityVersion()) {
+            // Either another instance raised the version and this cache is behind, or it was made up: ask the database.
+            state = load(userId, tenantId);
+        }
         if (state == null) {
             return Optional.of(Refusal.UNKNOWN_USER);
         }
@@ -73,7 +77,7 @@ public class SessionGuard {
         if (!state.tenantActive()) {
             return Optional.of(Refusal.TENANT_SUSPENDED);
         }
-        if (tokenVersion < state.securityVersion()) {
+        if (tokenVersion != state.securityVersion()) {
             return Optional.of(Refusal.STALE_PERMISSIONS);
         }
         return Optional.empty();
@@ -109,18 +113,23 @@ public class SessionGuard {
     // ---- cache --------------------------------------------------------------------------------------------------
 
     private State state(UUID userId, UUID tenantId) {
-        Instant now = clock.instant();
         State cached = cache.get(userId);
-        if (cached != null && now.isBefore(cached.loadedAt().plus(ttl))) {
+        // The tenant is part of the match: a cached user never vouches for a token that names another tenant.
+        if (cached != null && cached.tenantId().equals(tenantId) && clock.instant().isBefore(cached.loadedAt().plus(ttl))) {
             return cached;
         }
+        return load(userId, tenantId);
+    }
+
+    private State load(UUID userId, UUID tenantId) {
+        Instant now = clock.instant();
         State loaded = jdbc.query("""
                 SELECT u.security_version, u.status = 'ACTIVE' AS user_active,
                        (t.status = 'ACTIVE' AND t.suspended_at IS NULL) AS tenant_active
                   FROM users u JOIN tenants t ON t.id = u.tenant_id
                  WHERE u.id = :userId AND u.tenant_id = :tenantId""",
                 new MapSqlParameterSource("userId", userId).addValue("tenantId", tenantId),
-                (rs, i) -> new State(rs.getLong(1), rs.getBoolean(2), rs.getBoolean(3), now))
+                (rs, i) -> new State(tenantId, rs.getLong(1), rs.getBoolean(2), rs.getBoolean(3), now))
                 .stream().findFirst().orElse(null);
         if (loaded != null) {
             if (cache.size() >= MAX_CACHED_USERS) {

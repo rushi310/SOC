@@ -1,11 +1,15 @@
 package com.cybersoc.security;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
+import java.security.interfaces.RSAPublicKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import javax.crypto.SecretKey;
@@ -23,6 +27,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.BadJwtException;
@@ -30,18 +35,23 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.JwtTypeValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 
 /**
- * JWT signing and verification (HS256, symmetric key from {@code JWT_SECRET}).
+ * JWT signing (HS256, symmetric key from {@code JWT_SECRET}) and verification (HS256, and RS256 with the public keys of
+ * {@link RsaVerificationKeys}).
  *
- * <p>HS256 fits a single service that both issues and verifies tokens. If other services ever
- * need to verify tokens, switch to RS256 so they only receive the public key.
+ * <p>RS256 is only accepted, not issued: it prepares for other services that verify tokens with a public key. Without
+ * configured RSA keys every RS256 token is refused. Session, tenant and permission checks are the same for both.
  */
 @Configuration
 public class JwtConfig {
+
+    /** The audience of access tokens for this API (optional in RS256 tokens, absent in HS256 tokens). */
+    static final String AUDIENCE = "cybersoc-api";
 
     public static final String CLAIM_TENANT = "tid";
     public static final String CLAIM_EMAIL = "email";
@@ -63,7 +73,8 @@ public class JwtConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(SecurityProperties properties, Clock clock, SessionGuard sessionGuard) {
+    public JwtDecoder jwtDecoder(SecurityProperties properties, Clock clock, SessionGuard sessionGuard,
+                                 RsaVerificationKeys rsaKeys, MeterRegistry metrics) {
         JwtTimestampValidator timestamps = new JwtTimestampValidator(Duration.ofSeconds(30));
         timestamps.setClock(clock);
         OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
@@ -71,6 +82,32 @@ public class JwtConfig {
                 new JwtIssuerValidator(properties.jwt().issuer()),
                 new JwtClaimValidator<String>(CLAIM_TENANT, Objects::nonNull),
                 new SessionStateValidator(sessionGuard));
+        Map<String, JwtDecoder> rs256 = new HashMap<>();
+        rsaKeys.accepted().forEach((kid, rsaKey) -> rs256.put(kid, rs256Decoder(rsaKey, validator)));
+        return new AccessTokenDecoder(hs256Decoder(properties, validator), rs256, metrics);
+    }
+
+    private static JwtDecoder rs256Decoder(RSAPublicKey rsaKey, OAuth2TokenValidator<Jwt> validator) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(rsaKey).signatureAlgorithm(SignatureAlgorithm.RS256).build();
+        OAuth2TokenValidator<Jwt> type = JwtTypeValidator.jwt();
+        decoder.setJwtValidator(jwt -> {
+            // Before the shared checks, which end with a database lookup.
+            if (type.validate(jwt).hasErrors() || jwt.getExpiresAt() == null || isForAnotherAudience(jwt)) {
+                return OAuth2TokenValidatorResult.failure(
+                        new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "not an access token for this service", null));
+            }
+            return validator.validate(jwt);
+        });
+        return decoder;
+    }
+
+    /** The audience is not required yet, but a token made for another service is not valid here. */
+    private static boolean isForAnotherAudience(Jwt jwt) {
+        List<String> audience = jwt.getAudience();
+        return audience != null && !audience.isEmpty() && !audience.contains(AUDIENCE);
+    }
+
+    private JwtDecoder hs256Decoder(SecurityProperties properties, OAuth2TokenValidator<Jwt> validator) {
         NimbusJwtDecoder current = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
         current.setJwtValidator(validator);
         String previousSecret = properties.jwt().previousSecret();

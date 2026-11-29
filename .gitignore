@@ -10,6 +10,14 @@
 !.env.example
 !.env.prod.example
 
+# Keys never belong in Git, public ones included (they come from configuration)
+*.pem
+*.key
+*.p8
+*.der
+*.p12
+*.jks
+
 # Terraform state, plans, variables and backend settings (examples are committed)
 *.tfstate
 *.tfstate.*

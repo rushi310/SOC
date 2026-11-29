@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,7 +52,8 @@ class JwtRotationTest {
 
     private JwtDecoder decoder(String secret, String previous) {
         SecurityProperties p = props(secret, previous);
-        return new JwtConfig(p).jwtDecoder(p, Clock.systemUTC(), guard);
+        return new JwtConfig(p).jwtDecoder(p, Clock.systemUTC(), guard, new RsaVerificationKeys("", ""),
+                new SimpleMeterRegistry());
     }
 
     @Test

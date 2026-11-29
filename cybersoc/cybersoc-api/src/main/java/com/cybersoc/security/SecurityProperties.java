@@ -46,6 +46,12 @@ public record SecurityProperties(
             }
         }
 
+        /** Never shows the keys, wherever this record ends up (exception, debug log). */
+        @Override
+        public String toString() {
+            return "Jwt[issuer=" + issuer + ", accessTokenTtl=" + accessTokenTtl + ", keys hidden]";
+        }
+
         public Jwt(String secret, String issuer, Duration accessTokenTtl) {
             this(secret, issuer, accessTokenTtl, null);
         }

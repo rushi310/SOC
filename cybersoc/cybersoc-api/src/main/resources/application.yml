@@ -83,6 +83,10 @@ cybersoc:
       secret: ${JWT_SECRET}
       # Rotation: set JWT_SECRET to the new key and JWT_SECRET_PREVIOUS to the old one; remove the old key after 15 min.
       previous-secret: ${JWT_SECRET_PREVIOUS:}
+      # RS256 (accepted, not issued): comma-separated RSA PUBLIC keys, Base64 of the DER form. See JWT_KEYS.md.
+      rsa-public-keys: ${JWT_RSA_PUBLIC_KEYS:}
+      # Key ids that are never accepted or published, even if their key is listed above.
+      revoked-kids: ${JWT_REVOKED_KIDS:}
       issuer: cybersoc-api
       access-token-ttl: 15m
     refresh-token:

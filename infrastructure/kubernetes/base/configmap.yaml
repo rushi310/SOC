@@ -1,6 +1,7 @@
 # Non-secret API settings. Secrets (DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET, CONNECTOR_SECRET_KEY) come from the
 # Secret "cybersoc-api-secrets", which the overlays create with External Secrets from AWS Secrets Manager. No secret
-# value is ever stored in this repository.
+# value is ever stored in this repository. JWT_SECRET_PREVIOUS, JWT_RSA_PUBLIC_KEYS and JWT_REVOKED_KIDS (optional, see
+# documentation/JWT_KEYS.md) belong there too: public keys are not secret, but whoever can change them can forge tokens.
 apiVersion: v1
 kind: ConfigMap
 metadata:

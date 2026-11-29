@@ -79,6 +79,8 @@ public class SecurityConfig {
                 // Machine-to-machine ingestion: authenticated by the integration's ingest token, not a user JWT.
                 .requestMatchers(HttpMethod.POST, "/api/v1/ingest/events").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                // RS256 public keys for other services; internal network only (Nginx and the ingress do not route it).
+                .requestMatchers(HttpMethod.GET, JwksController.PATH).permitAll()
                 // Kubernetes probes on the main port (management.endpoint.health.probes.add-additional-paths).
                 .requestMatchers(HttpMethod.GET, "/livez", "/readyz").permitAll()
                 // Prometheus is scraped on the separate management port only (prod: 8081), which the ingress and

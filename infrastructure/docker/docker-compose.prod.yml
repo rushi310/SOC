@@ -59,6 +59,10 @@ services:
       DB_USERNAME: ${POSTGRES_USER:-cybersoc}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.prod (at least 32 bytes)}
+      # Rotation of JWT_SECRET; RSA PUBLIC keys and revoked key ids for RS256 tokens. See documentation/JWT_KEYS.md.
+      JWT_SECRET_PREVIOUS: ${JWT_SECRET_PREVIOUS:-}
+      JWT_RSA_PUBLIC_KEYS: ${JWT_RSA_PUBLIC_KEYS:-}
+      JWT_REVOKED_KIDS: ${JWT_REVOKED_KIDS:-}
       CONNECTOR_SECRET_KEY: ${CONNECTOR_SECRET_KEY:-}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
       # Playbooks: isolated (default) or legacy (rollback); platform-wide emergency stop. See PLAYBOOK_EXECUTION.md.

@@ -64,7 +64,7 @@ server {
     }
 
     # Never expose framework internals through the public entry point.
-    location ~ ^/(actuator|v3/api-docs|swagger-ui) {
+    location ~ ^/(actuator|v3/api-docs|swagger-ui|\.well-known/jwks\.json) {
         return 404;
     }
 
