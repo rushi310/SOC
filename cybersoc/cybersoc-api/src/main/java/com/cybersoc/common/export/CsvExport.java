@@ -1,4 +1,4 @@
-package com.cybersoc.report;
+package com.cybersoc.common.export;
 
 import java.util.List;
 

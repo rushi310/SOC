@@ -2,7 +2,7 @@ package com.cybersoc.audit;
 
 import com.cybersoc.common.api.PageResponse;
 import com.cybersoc.common.exception.BusinessException;
-import com.cybersoc.report.CsvExport;
+import com.cybersoc.common.export.CsvExport;
 import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.CurrentUserProvider;

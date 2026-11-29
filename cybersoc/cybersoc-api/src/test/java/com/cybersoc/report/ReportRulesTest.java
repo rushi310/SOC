@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cybersoc.common.exception.BusinessException;
+import com.cybersoc.common.export.CsvExport;
 import com.cybersoc.report.ReportDtos.Metric;
 import com.cybersoc.report.ReportDtos.ReportResult;
 import com.cybersoc.report.ReportDtos.Schedule;
