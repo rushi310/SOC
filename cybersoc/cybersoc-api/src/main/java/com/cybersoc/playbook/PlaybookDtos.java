@@ -2,6 +2,7 @@ package com.cybersoc.playbook;
 
 import com.cybersoc.playbook.PlaybookDefinition.Conditions;
 import com.cybersoc.playbook.PlaybookDefinition.Step;
+import com.cybersoc.playbook.PlaybookEnums.DecisionOutcome;
 import com.cybersoc.playbook.PlaybookEnums.PlaybookStatus;
 import com.cybersoc.playbook.PlaybookEnums.RunStatus;
 import com.cybersoc.playbook.PlaybookEnums.StepStatus;
@@ -36,7 +37,8 @@ public final class PlaybookDtos {
 
     public record StartRunRequest(UUID alertId, @Size(max = 10) Map<String, @Size(max = 500) String> inputs) {}
 
-    public record DecisionRequest(@Size(max = 1000) String note) {}
+    /** {@code outcome} matters only for a step with an unknown outcome: repeat the action (default) or confirm that it happened. */
+    public record DecisionRequest(@Size(max = 1000) String note, DecisionOutcome outcome) {}
 
     // ---- responses ---------------------------------------------------------------------
 

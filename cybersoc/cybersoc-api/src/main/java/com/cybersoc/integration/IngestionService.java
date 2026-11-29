@@ -11,6 +11,7 @@ import com.cybersoc.integration.connector.Connector.MappedRecord;
 import com.cybersoc.integration.connector.ConnectorCatalog;
 import com.cybersoc.telemetry.TelemetryDtos.NewEvent;
 import com.cybersoc.telemetry.TelemetryService;
+import com.cybersoc.tenant.TenantDirectory;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -45,8 +46,11 @@ public class IngestionService {
     private final AlertService alerts;
     private final Clock clock;
 
+    private final TenantDirectory tenants;
+
     public IngestionService(IntegrationRepository integrations, IntegrationQueryRepository queries,
-                            ConnectorCatalog catalog, TelemetryService telemetry, AlertService alerts, Clock clock) {
+                            ConnectorCatalog catalog, TelemetryService telemetry, AlertService alerts, Clock clock, TenantDirectory tenants) {
+        this.tenants = tenants;
         this.integrations = integrations;
         this.queries = queries;
         this.catalog = catalog;
@@ -74,6 +78,7 @@ public class IngestionService {
     }
 
     private Result ingest(Integration integration, List<Map<String, Object>> records, String channel) {
+        tenants.requireActive(integration.getTenantId());
         if (!integration.isEnabled()) {
             throw new BusinessException(HttpStatus.CONFLICT, "INTEGRATION_DISABLED",
                     "Integration " + integration.getName() + " is disabled; nothing was ingested.");

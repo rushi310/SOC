@@ -27,6 +27,7 @@ import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.CurrentUserProvider;
 import com.cybersoc.security.Permissions;
+import com.cybersoc.tenant.TenantDirectory;
 import com.cybersoc.user.UserDirectoryService;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -73,11 +74,13 @@ public class ReportService {
     private final ObjectMapper json;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final TenantDirectory tenants;
 
     @SuppressWarnings("java:S107")
     public ReportService(ReportRepository repository, ReportEngine engine, UserDirectoryService directory, AuditService audit,
                          CurrentUserProvider currentUser, ObjectMapper json, PlatformTransactionManager transactionManager,
-                         Clock clock) {
+                         Clock clock, TenantDirectory tenants) {
+        this.tenants = tenants;
         this.repository = repository;
         this.engine = engine;
         this.directory = directory;
@@ -188,6 +191,11 @@ public class ReportService {
                 UUID id = due.get(0);
                 UUID tenantId = repository.tenantOf(id);
                 DefinitionRow d = repository.definition(tenantId, id).orElseThrow();
+                if (!tenants.isActive(tenantId)) {
+                    // Suspended: skip this time; the schedule goes on when the organisation is active again.
+                    repository.setNextRun(id, ReportSchedule.next(d.summary().schedule(), d.scheduleHour(), d.scheduleDay(), clock.instant()));
+                    return true;
+                }
                 UUID owner = d.summary().ownerId();
                 String reason = null;
                 if (!directory.hasPermission(tenantId, owner, Permissions.REPORTS_READ)

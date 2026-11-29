@@ -72,7 +72,15 @@ class PlaybookExecutor {
         this.clock = clock;
     }
 
+    /** Legacy mode: creates the run and executes it in the caller's transaction. */
     PlaybookRun start(Playbook playbook, TriggerType trigger, UUID alertId, Map<String, String> context, Actor actor) {
+        PlaybookRun run = create(playbook, trigger, alertId, context, actor);
+        advance(run, actor);
+        return run;
+    }
+
+    /** Creates the run and its steps without executing anything. */
+    PlaybookRun create(Playbook playbook, TriggerType trigger, UUID alertId, Map<String, String> context, Actor actor) {
         PlaybookRun run = runs.saveAndFlush(new PlaybookRun(playbook, trigger, alertId, context, actor.userId(), clock.instant()));
         entityManager.refresh(run); // loads the database-generated reference (RUN-000123)
         List<Step> steps = steps(playbook.getSteps());
@@ -81,11 +89,10 @@ class PlaybookExecutor {
         }
         runSteps.flush();
         record(run, actor, "PLAYBOOK_RUN_STARTED", Map.of("playbook", playbook.getReference(), "trigger", trigger.name()));
-        advance(run, actor);
         return run;
     }
 
-    /** Runs steps until the run finishes or has to wait (approval, retry delay). */
+    /** Legacy mode: runs steps until the run finishes or has to wait (approval, retry delay). */
     void advance(PlaybookRun run, Actor actor) {
         List<Step> definitions = steps(runDefinitions(run));
         Instant now = clock.instant();
@@ -109,24 +116,14 @@ class PlaybookExecutor {
             setStatus(run, RunStatus.RUNNING);
             switch (step.type()) {
                 case APPROVAL -> {
-                    state.waitForApproval(now);
-                    setStatus(run, RunStatus.WAITING_APPROVAL);
-                    record(run, actor, "PLAYBOOK_APPROVAL_REQUESTED", Map.of("step", step.name()));
+                    requestApproval(run, state, step, actor);
                     return;
                 }
                 case NOTIFY -> {
-                    int attemptNo = queries.nextAttemptNo(state.getId());
-                    state.startAttempt(now);
-                    try {
-                        String message = PlaybookDefinition.render(step.message(), run.getContext());
-                        String summary = "SIMULATED: " + step.channel() + " notification recorded (nothing was sent): " + message;
-                        queries.recordAttempt(run.getTenantId(), state.getId(), attemptNo, true, false, summary, now, clock.instant());
-                        state.succeed(Map.of("channel", step.channel(), "message", message, "simulated", true), clock.instant());
-                    } catch (IllegalArgumentException e) {
-                        queries.recordAttempt(run.getTenantId(), state.getId(), attemptNo, false, false, e.getMessage(), now, clock.instant());
-                        if (!handleFailure(run, state, step, e.getMessage(), actor)) {
-                            return;
-                        }
+                    if (!notify(run, state, step, actor)) {
+                        return;
+                    }
+                    if (state.getStatus() == StepStatus.FAILED) {
                         failedButContinued++;
                     }
                 }
@@ -140,9 +137,61 @@ class PlaybookExecutor {
                 }
             }
         }
+        succeed(run, failedButContinued, actor);
+    }
+
+    // ---- shared with the isolated executor -------------------------------------------------
+
+    void succeed(PlaybookRun run, int failedButContinued, Actor actor) {
         String note = failedButContinued == 0 ? null : failedButContinued + " step(s) failed and were skipped (continue on failure)";
         run.moveTo(RunStatus.SUCCEEDED, note, clock.instant());
         record(run, actor, "PLAYBOOK_RUN_SUCCEEDED", note == null ? Map.of() : Map.of("note", note));
+    }
+
+    void requestApproval(PlaybookRun run, PlaybookRunStep state, Step step, Actor actor) {
+        state.waitForApproval(clock.instant());
+        setStatus(run, RunStatus.WAITING_APPROVAL);
+        record(run, actor, "PLAYBOOK_APPROVAL_REQUESTED", Map.of("step", step.name()));
+    }
+
+    /** Records the simulated notification. @return true to go on (also when the step failed and continues) */
+    boolean notify(PlaybookRun run, PlaybookRunStep state, Step step, Actor actor) {
+        Instant now = clock.instant();
+        int attemptNo = queries.nextAttemptNo(state.getId());
+        state.startAttempt(now);
+        try {
+            String message = PlaybookDefinition.render(step.message(), run.getContext());
+            String summary = "SIMULATED: " + step.channel() + " notification recorded (nothing was sent): " + message;
+            queries.recordAttempt(run.getTenantId(), state.getId(), attemptNo, true, false, summary, now, clock.instant());
+            state.succeed(Map.of("channel", step.channel(), "message", message, "simulated", true), clock.instant());
+            return true;
+        } catch (IllegalArgumentException e) {
+            queries.recordAttempt(run.getTenantId(), state.getId(), attemptNo, false, false, e.getMessage(), now, clock.instant());
+            return handleFailure(run, state, step, e.getMessage(), actor);
+        }
+    }
+
+    /** An action that waited too long (suspended tenant, stopped worker) is not executed any more without a person. */
+    void failStale(PlaybookRun run, PlaybookRunStep state, Step step, Actor actor) {
+        String reason = "Not executed: it was pending for too long. Retry the run if the action is still wanted.";
+        state.fail(reason, clock.instant());
+        run.moveTo(RunStatus.FAILED, "Step " + (state.getStepIndex() + 1) + " (" + step.name() + ") failed: " + reason, clock.instant());
+        record(run, actor, "PLAYBOOK_RUN_FAILED", Map.of("step", step.name(), "reason", reason));
+    }
+
+    void giveUp(PlaybookRun run, String reason) {
+        Instant now = clock.instant();
+        runSteps.findByRunIdOrderByStepIndex(run.getId()).stream().filter(s -> !s.getStatus().finished()).findFirst()
+                .ifPresent(s -> s.fail(reason, now));
+        run.moveTo(RunStatus.FAILED, reason, now);
+        record(run, Actor.SYSTEM, "PLAYBOOK_RUN_FAILED", Map.of("reason", reason));
+    }
+
+    /** Ends the run without repeating an action whose outcome is unknown. */
+    void reject(PlaybookRun run, PlaybookRunStep step, String note, Instant now) {
+        cancelRemaining(run, now);
+        run.moveTo(RunStatus.REJECTED, "Step " + (step.getStepIndex() + 1) + " (" + step.getName() + "): outcome unknown, not repeated"
+                + (note == null || note.isBlank() ? "" : ": " + note.trim()), now);
     }
 
     /** @return true to go on with the next step, false when the run waits or stopped */
@@ -179,7 +228,7 @@ class PlaybookExecutor {
     }
 
     /** Fails the step; the run stops unless the step continues on failure. @return true to go on */
-    private boolean handleFailure(PlaybookRun run, PlaybookRunStep state, Step step, String reason, Actor actor) {
+    boolean handleFailure(PlaybookRun run, PlaybookRunStep state, Step step, String reason, Actor actor) {
         state.fail(reason, clock.instant());
         if (step.failure() == OnFailure.CONTINUE) {
             return true;
@@ -192,9 +241,13 @@ class PlaybookExecutor {
 
     // ---- decisions and control ---------------------------------------------------------
 
-    void decide(PlaybookRun run, UUID stepId, boolean approve, String note, Actor actor) {
-        PlaybookRunStep step = runSteps.findByIdAndRunId(stepId, run.getId())
+    PlaybookRunStep step(PlaybookRun run, UUID stepId) {
+        return runSteps.findByIdAndRunId(stepId, run.getId())
                 .orElseThrow(() -> new com.cybersoc.common.exception.ResourceNotFoundException("Run step", stepId));
+    }
+
+    /** Decides an approval step. The caller moves an approved run on. */
+    void decide(PlaybookRun run, PlaybookRunStep step, boolean approve, String note, Actor actor) {
         if (step.getStatus() != StepStatus.WAITING_APPROVAL) {
             throw Conflicts.invalidTransition("a run step", step.getStatus(), approve ? "approve" : "reject");
         }
@@ -208,7 +261,6 @@ class PlaybookExecutor {
                 note == null || note.isBlank() ? Map.of("step", step.getName()) : Map.of("step", step.getName(), "note", note.trim()));
         if (approve) {
             setStatus(run, RunStatus.RUNNING);
-            advance(run, actor);
         } else {
             cancelRemaining(run, now);
             run.moveTo(RunStatus.REJECTED, "Approval rejected" + (note == null || note.isBlank() ? "" : ": " + note.trim()), now);
@@ -222,19 +274,18 @@ class PlaybookExecutor {
         record(run, actor, "PLAYBOOK_RUN_CANCELLED", Map.of());
     }
 
-    /** Resumes a FAILED run from the step that stopped it, with a fresh set of attempts. */
+    /** Prepares a FAILED run to resume from the step that stopped it, with a fresh set of attempts. The caller moves it on. */
     void retry(PlaybookRun run, Actor actor) {
         if (run.getStatus() != RunStatus.FAILED) {
             throw Conflicts.invalidTransition("a playbook run", run.getStatus(), "retry");
         }
-        List<Step> definitions = steps(runDefinitions(run));
+        // A failed run ends at the step that stopped it: the last failed one (earlier ones continued on failure).
         PlaybookRunStep failed = runSteps.findByRunIdOrderByStepIndex(run.getId()).stream()
-                .filter(s -> s.getStatus() == StepStatus.FAILED && definitions.get(s.getStepIndex()).failure() == OnFailure.STOP)
-                .findFirst().orElseThrow(() -> Conflicts.invalidTransition("a playbook run", run.getStatus(), "retry"));
+                .filter(x -> x.getStatus() == StepStatus.FAILED).reduce((a, b) -> b)
+                .orElseThrow(() -> Conflicts.invalidTransition("a playbook run", run.getStatus(), "retry"));
         failed.reset();
         run.resume();
         record(run, actor, "PLAYBOOK_RUN_RETRIED", Map.of("step", failed.getName()));
-        advance(run, actor);
     }
 
     private void cancelRemaining(PlaybookRun run, Instant now) {
@@ -247,7 +298,7 @@ class PlaybookExecutor {
 
     // ---- helpers -----------------------------------------------------------------------
 
-    private void setStatus(PlaybookRun run, RunStatus status) {
+    void setStatus(PlaybookRun run, RunStatus status) {
         if (run.getStatus() != status) {
             run.moveTo(status, null, clock.instant());
         }
@@ -261,7 +312,7 @@ class PlaybookExecutor {
         return json.convertValue(raw, new TypeReference<List<Step>>() {});
     }
 
-    private void record(PlaybookRun run, Actor actor, String action, Map<String, Object> details) {
+    void record(PlaybookRun run, Actor actor, String action, Map<String, Object> details) {
         Map<String, Object> all = new HashMap<>(details);
         all.put("reference", run.getReference());
         all.put("playbook", run.getPlaybookName());

@@ -110,10 +110,11 @@ public class PlaybookController {
 
     @PostMapping("/playbook-runs/{runId}/steps/{stepId}/approve")
     @PreAuthorize(APPROVE)
-    @Operation(summary = "Approve a waiting approval step (not by the person who started the run)")
+    @Operation(summary = "Approve a waiting step (not by the person who started the run); for an unknown outcome: repeat or confirm the action")
     public RunDetail approve(@PathVariable UUID runId, @PathVariable UUID stepId,
                              @Valid @RequestBody(required = false) DecisionRequest request) {
-        return playbooks.approve(runId, stepId, request == null ? null : request.note());
+        return playbooks.approve(runId, stepId, request == null ? null : request.note(),
+                request == null ? null : request.outcome());
     }
 
     @PostMapping("/playbook-runs/{runId}/steps/{stepId}/reject")

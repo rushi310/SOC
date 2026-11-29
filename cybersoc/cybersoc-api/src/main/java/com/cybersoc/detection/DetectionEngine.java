@@ -6,9 +6,12 @@ import com.cybersoc.alert.AlertService.RaisedAlert;
 import com.cybersoc.telemetry.TelemetryDtos.AlertGroup;
 import com.cybersoc.telemetry.TelemetryService;
 import com.cybersoc.telemetry.TimeWindow;
+import com.cybersoc.tenant.TenantDirectory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
+import java.util.HashMap;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -43,10 +46,12 @@ public class DetectionEngine {
     private final AlertService alerts;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final TenantDirectory tenants;
 
     public DetectionEngine(DetectionRuleRepository rules, DetectionRuleVersionRepository versions,
                            DetectionQueryRepository queries, TelemetryService telemetry, AlertService alerts,
-                           PlatformTransactionManager transactionManager, Clock clock) {
+                           PlatformTransactionManager transactionManager, Clock clock, TenantDirectory tenants) {
+        this.tenants = tenants;
         this.rules = rules;
         this.versions = versions;
         this.queries = queries;
@@ -60,7 +65,11 @@ public class DetectionEngine {
         int evaluated = 0;
         int raised = 0;
         int failures = 0;
+        Map<UUID, Boolean> activeTenants = new HashMap<>();
         for (DetectionQueryRepository.ActiveRule active : queries.activeRules()) {
+            if (!activeTenants.computeIfAbsent(active.tenantId(), tenants::isActive)) {
+                continue; // suspended organisations raise no alerts; their rules stay ACTIVE
+            }
             try {
                 Integer count = transactions.execute(status -> evaluate(active));
                 raised += count == null ? 0 : count;

@@ -1,7 +1,9 @@
 package com.cybersoc.tenant;
 
+import com.cybersoc.common.exception.BusinessException;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -37,6 +39,13 @@ public class TenantDirectory {
 
     public boolean isActive(UUID tenantId) {
         return find(tenantId).map(TenantInfo::active).orElse(false);
+    }
+
+    /** For work that nobody signed in for (ingestion, automation): a suspended organisation must not start any. */
+    public void requireActive(UUID tenantId) {
+        if (!isActive(tenantId)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "TENANT_SUSPENDED", "The organisation is suspended.");
+        }
     }
 
     public int passwordMinLength(UUID tenantId) {

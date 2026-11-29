@@ -136,12 +136,12 @@ public class SimulatedConnectors {
         public List<ActionDefinition> actions() {
             return List.of(
                     new ActionDefinition("isolate_host", "Isolate host", "Cut a host off the network except the EDR channel",
-                            List.of(new ActionParam("host", "Host name", "HOST", true))),
+                            List.of(new ActionParam("host", "Host name", "HOST", true)), ActionSafety.SET_STATE),
                     new ActionDefinition("release_host", "Release host", "Undo a host isolation",
-                            List.of(new ActionParam("host", "Host name", "HOST", true))),
+                            List.of(new ActionParam("host", "Host name", "HOST", true)), ActionSafety.SET_STATE),
                     new ActionDefinition("kill_process", "Kill process", "Terminate a process on a host",
                             List.of(new ActionParam("host", "Host name", "HOST", true),
-                                    new ActionParam("process", "Process name", "TEXT", true))));
+                                    new ActionParam("process", "Process name", "TEXT", true)), ActionSafety.ONE_SHOT));
         }
 
         @Override
@@ -193,9 +193,9 @@ public class SimulatedConnectors {
         public List<ActionDefinition> actions() {
             return List.of(
                     new ActionDefinition("block_ip", "Block IP address", "Add an address to the block policy",
-                            List.of(new ActionParam("ip", "IP address", "IP", true))),
+                            List.of(new ActionParam("ip", "IP address", "IP", true)), ActionSafety.SET_STATE),
                     new ActionDefinition("unblock_ip", "Unblock IP address", "Remove an address from the block policy",
-                            List.of(new ActionParam("ip", "IP address", "IP", true))));
+                            List.of(new ActionParam("ip", "IP address", "IP", true)), ActionSafety.SET_STATE));
         }
 
         @Override
@@ -250,9 +250,9 @@ public class SimulatedConnectors {
         public List<ActionDefinition> actions() {
             return List.of(
                     new ActionDefinition("disable_account", "Disable account", "Block sign-ins for an account",
-                            List.of(new ActionParam("user", "Account", "USER", true))),
+                            List.of(new ActionParam("user", "Account", "USER", true)), ActionSafety.SET_STATE),
                     new ActionDefinition("revoke_sessions", "Revoke sessions", "Sign an account out everywhere",
-                            List.of(new ActionParam("user", "Account", "USER", true))));
+                            List.of(new ActionParam("user", "Account", "USER", true)), ActionSafety.ONE_SHOT));
         }
 
         @Override
@@ -304,7 +304,7 @@ public class SimulatedConnectors {
         @Override
         public List<ActionDefinition> actions() {
             return List.of(new ActionDefinition("quarantine_sender", "Quarantine sender",
-                    "Move every message from a sender to quarantine", List.of(new ActionParam("sender", "Sender address", "TEXT", true))));
+                    "Move every message from a sender to quarantine", List.of(new ActionParam("sender", "Sender address", "TEXT", true)), ActionSafety.ONE_SHOT));
         }
 
         @Override
@@ -338,7 +338,7 @@ public class SimulatedConnectors {
         @Override
         public List<ActionDefinition> actions() {
             return List.of(new ActionDefinition("lookup_indicator", "Look up indicator",
-                    "Reputation of an IP, domain, URL or hash", List.of(new ActionParam("value", "Indicator", "TEXT", true))));
+                    "Reputation of an IP, domain, URL or hash", List.of(new ActionParam("value", "Indicator", "TEXT", true)), ActionSafety.READ_ONLY));
         }
 
         @Override

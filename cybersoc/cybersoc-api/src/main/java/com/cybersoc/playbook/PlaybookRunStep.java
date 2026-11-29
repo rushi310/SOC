@@ -139,6 +139,20 @@ public class PlaybookRunStep {
         }
     }
 
+    /** Nobody knows whether the action happened: a person decides (recorded in the action ledger). */
+    void awaitOutcomeDecision(String error) {
+        this.status = StepStatus.WAITING_APPROVAL;
+        this.error = error;
+        this.nextAttemptAt = null;
+    }
+
+    /** An independent person allowed another execution after an unknown outcome: a fresh set of attempts. */
+    void approveRepetition() {
+        this.status = StepStatus.PENDING;
+        this.attempts = 0;
+        this.error = null;
+    }
+
     void decide(boolean approved, UUID userId, String note, Instant now) {
         this.status = approved ? StepStatus.SUCCEEDED : StepStatus.REJECTED;
         this.decidedBy = userId;

@@ -13,6 +13,9 @@ public final class PlaybookEnums {
 
     public enum TriggerType { MANUAL, ALERT }
 
+    /** What a person says when approving a step whose action has an unknown outcome. */
+    public enum DecisionOutcome { RETRY, EXECUTED }
+
     public enum StepType { ACTION, APPROVAL, NOTIFY }
 
     /** What a failed step does to the run: stop it (default) or record the failure and continue. */

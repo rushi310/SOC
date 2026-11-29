@@ -5,6 +5,7 @@ import com.cybersoc.telemetry.TelemetryDtos.NewEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -44,6 +45,27 @@ public interface Connector {
 
     /** Runs a response action. Never throws for an action failure: the result says what happened. */
     ActionResult execute(ConnectorContext context, String action, Map<String, String> params, int attempt);
+
+    /**
+     * The same with an idempotency key and a deadline. Connectors whose target understands keys override this, pass the key
+     * on, and answer {@link #honoursIdempotencyKeys()} with true.
+     */
+    default ActionResult execute(ConnectorContext context, String action, Map<String, String> params, ActionRequest request) {
+        return execute(context, action, params, request.attempt());
+    }
+
+    /**
+     * Whether repeating a call with the same key provably has no second effect on the target. Only then may an unknown
+     * outcome be retried automatically. {@code ConnectorIdempotencyTest} executes every connector that claims it twice.
+     */
+    default boolean honoursIdempotencyKeys() {
+        return false;
+    }
+
+    /** What became of an earlier call with this key; empty when the target cannot tell. Must not change anything. */
+    default Optional<ActionResult> outcomeOf(ConnectorContext context, String action, String idempotencyKey) {
+        return Optional.empty();
+    }
 
     /**
      * Maps one vendor-shaped record to a telemetry event or an alert; throws {@link IllegalArgumentException} with a
@@ -86,7 +108,16 @@ public interface Connector {
     record ActionParam(String key, String label, String type, boolean required) {}
 
     /** A response action a playbook step can call. */
-    record ActionDefinition(String key, String label, String description, List<ActionParam> params) {}
+    record ActionDefinition(String key, String label, String description, List<ActionParam> params, ActionSafety safety) {
+
+        /** Undeclared safety: the strictest class. */
+        public ActionDefinition(String key, String label, String description, List<ActionParam> params) {
+            this(key, label, description, params, ActionSafety.ONE_SHOT);
+        }
+    }
+
+    /** How one attempt is identified and limited. The key is the same for every automatic repetition of an attempt. */
+    record ActionRequest(String idempotencyKey, int attempt, Instant deadline) {}
 
     /** Configuration and identity of one integration, with secrets decrypted (never logged). */
     record ConnectorContext(UUID tenantId, UUID integrationId, String name, Map<String, String> config,
@@ -101,10 +132,16 @@ public interface Connector {
     record HealthResult(String status, int latencyMs, String message) {}
 
     /**
-     * Outcome of an action. {@code transientFailure} = worth retrying (timeouts, outages); permanent failures (bad
-     * parameters, disabled connector) are not retried.
+     * Outcome of an action. A failure says that NOTHING was executed: {@code transientFailure} = worth retrying (refused,
+     * unreachable), otherwise permanent (bad parameters, disabled connector). When that is not certain, for example after
+     * a timeout, the answer is {@link #unknown}.
      */
-    record ActionResult(boolean success, boolean transientFailure, String message, Map<String, Object> output) {
+    record ActionResult(boolean success, boolean transientFailure, String message, Map<String, Object> output,
+                        boolean outcomeUnknown) {
+
+        public ActionResult(boolean success, boolean transientFailure, String message, Map<String, Object> output) {
+            this(success, transientFailure, message, output, false);
+        }
 
         public static ActionResult ok(String message, Map<String, Object> output) {
             return new ActionResult(true, false, message, output);
@@ -116,6 +153,10 @@ public interface Connector {
 
         public static ActionResult failed(String message) {
             return new ActionResult(false, false, message, Map.of());
+        }
+
+        public static ActionResult unknown(String message) {
+            return new ActionResult(false, false, message, Map.of(), true);
         }
     }
 

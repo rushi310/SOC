@@ -105,6 +105,9 @@ cybersoc:
       allowed-origins: []          # same-origin by default (dev proxy / Nginx)
   simulator:
     enabled: false                 # synthetic alert generator; local profile only
+  playbooks:
+    execution-mode: legacy         # legacy | isolated (connector calls outside transactions); see PLAYBOOK_EXECUTION.md
+    emergency-stop: false          # platform-wide stop of every playbook action
   integrations:
     ingest-rate-limit-per-minute: 120   # per ingest token, across all replicas
   http:

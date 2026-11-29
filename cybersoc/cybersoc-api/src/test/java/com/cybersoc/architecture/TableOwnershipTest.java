@@ -44,7 +44,8 @@ class TableOwnershipTest {
             Map.entry("integration", "integrations integration_health_checks integration_ingest_batches"),
             Map.entry("asset", "assets asset_links asset_events asset_discovery_runs asset_discovery_results vulnerabilities"
                     + " exposures exposure_events exposure_scans"),
-            Map.entry("playbook", "playbooks playbook_runs playbook_run_steps playbook_step_attempts"),
+            Map.entry("playbook", "playbooks playbook_runs playbook_run_steps playbook_step_attempts playbook_run_work"
+                    + " playbook_action_executions playbook_automation_stops"),
             Map.entry("reporting", "report_definitions report_runs dashboards"),
             Map.entry("technical", "scheduler_locks rate_limit_buckets outbox_events outbox_deliveries"));
 

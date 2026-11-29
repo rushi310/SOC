@@ -8,6 +8,7 @@ import com.cybersoc.audit.AuditService;
 import com.cybersoc.common.exception.BusinessException;
 import com.cybersoc.common.exception.Conflicts;
 import com.cybersoc.common.exception.ResourceNotFoundException;
+import com.cybersoc.common.outbox.DeliveryDeferredException;
 import com.cybersoc.integration.IntegrationService;
 import com.cybersoc.integration.connector.Connector.ActionDefinition;
 import com.cybersoc.playbook.PlaybookDefinition.Conditions;
@@ -23,6 +24,7 @@ import com.cybersoc.playbook.PlaybookDtos.RunSummary;
 import com.cybersoc.playbook.PlaybookDtos.StartRunRequest;
 import com.cybersoc.playbook.PlaybookDtos.StepView;
 import com.cybersoc.playbook.PlaybookDtos.UpdatePlaybookRequest;
+import com.cybersoc.playbook.PlaybookEnums.DecisionOutcome;
 import com.cybersoc.playbook.PlaybookEnums.PlaybookStatus;
 import com.cybersoc.playbook.PlaybookEnums.RunStatus;
 import com.cybersoc.playbook.PlaybookEnums.StepStatus;
@@ -79,12 +81,19 @@ public class PlaybookService {
     private final EntityManager entityManager;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final PlaybookRunner runner;
+    private final AutomationControl control;
+    private final PlaybookProperties properties;
 
     @SuppressWarnings("java:S107")
-    public PlaybookService(PlaybookRepository playbooks, PlaybookRunRepository runs, PlaybookRunStepRepository runSteps,
+    PlaybookService(PlaybookRepository playbooks, PlaybookRunRepository runs, PlaybookRunStepRepository runSteps,
                            PlaybookQueryRepository queries, PlaybookExecutor executor, IntegrationService integrations,
                            AlertService alerts, AuditService audit, CurrentUserProvider currentUser, ObjectMapper json,
-                           EntityManager entityManager, PlatformTransactionManager transactionManager, Clock clock) {
+                           EntityManager entityManager, PlatformTransactionManager transactionManager, Clock clock,
+                           PlaybookRunner runner, AutomationControl control, PlaybookProperties properties) {
+        this.runner = runner;
+        this.control = control;
+        this.properties = properties;
         this.playbooks = playbooks;
         this.runs = runs;
         this.runSteps = runSteps;
@@ -197,16 +206,36 @@ public class PlaybookService {
         for (PlaybookRunStep s : runSteps.findByRunIdOrderByStepIndex(runId)) {
             steps.add(view(s, definitions.get(s.getStepIndex()), attempts.getOrDefault(s.getId(), List.of())));
         }
+        boolean unknownOutcome = steps.stream().anyMatch(s -> s.type() == PlaybookEnums.StepType.ACTION
+                && s.status() == StepStatus.WAITING_APPROVAL);
         boolean approve = currentUser.hasPermission(Permissions.PLAYBOOKS_APPROVE)
-                && !Objects.equals(run.getStartedBy(), user.userId());
+                && !Objects.equals(run.getStartedBy(), user.userId())
+                && !(unknownOutcome && Objects.equals(runner.initiator(runId), user.userId()));
         return new RunDetail(summary, run.getContext(), steps,
                 new RunCapabilities(currentUser.hasPermission(Permissions.PLAYBOOKS_RUN), approve));
     }
 
     /** Starts a manual run of an ACTIVE playbook, optionally for an alert, with named inputs ({{input.x}}). */
-    @Transactional
     public RunDetail start(UUID playbookId, StartRunRequest request) {
-        CurrentUser user = currentUser.require();
+        UUID runId = transactions.execute(status -> {
+            CurrentUser user = currentUser.require();
+            control.requireRunning(user.tenantId());
+            PlaybookRun run = startManual(user, playbookId, request);
+            runs.flush();
+            return run.getId();
+        });
+        return moveOn(runId);
+    }
+
+    /** Isolated runs are moved on after the commit, outside transactions; legacy runs already ran in theirs. */
+    private RunDetail moveOn(UUID runId) {
+        if (runner.owns(runId)) {
+            runner.drive(runId, properties.requestBudget());
+        }
+        return transactions.execute(status -> run(runId));
+    }
+
+    private PlaybookRun startManual(CurrentUser user, UUID playbookId, StartRunRequest request) {
         Playbook playbook = load(user.tenantId(), playbookId);
         if (playbook.getStatus() != PlaybookStatus.ACTIVE) {
             throw new BusinessException(HttpStatus.CONFLICT, "PLAYBOOK_NOT_ACTIVE", "Only active playbooks can run.");
@@ -228,45 +257,76 @@ public class PlaybookService {
                 }
             });
         }
-        PlaybookRun run = executor.start(playbook, TriggerType.MANUAL, alertId, context, new Actor(user.userId(), user.email()));
-        runs.flush();
-        return run(run.getId());
+        Actor actor = new Actor(user.userId(), user.email());
+        if (!properties.isolated()) {
+            return executor.start(playbook, TriggerType.MANUAL, alertId, context, actor);
+        }
+        PlaybookRun run = executor.create(playbook, TriggerType.MANUAL, alertId, context, actor);
+        runner.enqueue(run, user.userId(), actor);
+        return run;
     }
 
-    @Transactional
-    public RunDetail approve(UUID runId, UUID stepId, String note) {
-        return decide(runId, stepId, true, note);
+    public RunDetail approve(UUID runId, UUID stepId, String note, DecisionOutcome outcome) {
+        return decide(runId, stepId, true, note, outcome);
     }
 
-    @Transactional
     public RunDetail reject(UUID runId, UUID stepId, String note) {
-        return decide(runId, stepId, false, note);
+        return decide(runId, stepId, false, note, null);
     }
 
-    private RunDetail decide(UUID runId, UUID stepId, boolean approve, String note) {
-        CurrentUser user = currentUser.require();
-        PlaybookRun run = loadRun(user.tenantId(), runId);
-        executor.decide(run, stepId, approve, note, new Actor(user.userId(), user.email()));
-        runs.flush();
-        return run(runId);
+    private RunDetail decide(UUID runId, UUID stepId, boolean approve, String note, DecisionOutcome outcome) {
+        transactions.executeWithoutResult(status -> {
+            CurrentUser user = currentUser.require();
+            if (approve) {
+                control.requireRunning(user.tenantId());
+            }
+            Actor actor = new Actor(user.userId(), user.email());
+            PlaybookRun run = lockRun(user.tenantId(), runId);
+            PlaybookRunStep step = executor.step(run, stepId);
+            if (step.getType() == PlaybookEnums.StepType.ACTION) {
+                runner.decideOutcome(run, step, approve, outcome, note, actor);
+            } else {
+                executor.decide(run, step, approve, note, actor);
+                if (approve) {
+                    continueRun(run, null, actor);
+                }
+            }
+            runs.flush();
+        });
+        return moveOn(runId);
+    }
+
+    /** Who executes a run was decided when it started; a legacy run moves to the isolated executor when that is the mode. */
+    private void continueRun(PlaybookRun run, UUID initiatedBy, Actor actor) {
+        if (runner.owns(run.getId()) || properties.isolated()) {
+            runner.enqueue(run, initiatedBy, actor);
+        } else {
+            executor.advance(run, actor);
+        }
     }
 
     @Transactional
     public RunDetail cancel(UUID runId) {
         CurrentUser user = currentUser.require();
-        PlaybookRun run = loadRun(user.tenantId(), runId);
-        executor.cancel(run, new Actor(user.userId(), user.email()));
+        Actor actor = new Actor(user.userId(), user.email());
+        PlaybookRun run = lockRun(user.tenantId(), runId);
+        executor.cancel(run, actor);
+        runner.cancelled(run, actor);
         runs.flush();
         return run(runId);
     }
 
-    @Transactional
     public RunDetail retry(UUID runId) {
-        CurrentUser user = currentUser.require();
-        PlaybookRun run = loadRun(user.tenantId(), runId);
-        executor.retry(run, new Actor(user.userId(), user.email()));
-        runs.flush();
-        return run(runId);
+        transactions.executeWithoutResult(status -> {
+            CurrentUser user = currentUser.require();
+            control.requireRunning(user.tenantId());
+            Actor actor = new Actor(user.userId(), user.email());
+            PlaybookRun run = lockRun(user.tenantId(), runId);
+            executor.retry(run, actor);
+            continueRun(run, user.userId(), actor);
+            runs.flush();
+        });
+        return moveOn(runId);
     }
 
     // ---- automation ------------------------------------------------------------------
@@ -277,15 +337,24 @@ public class PlaybookService {
      */
     public int onAlert(UUID tenantId, UUID alertId, String reference, String title, String severity, String source,
                        String sourceIp, String destinationIp) {
+        if (!control.mayAct(tenantId)) {
+            log.info("No playbook started for {}: {}", reference, control.pausedBecause(tenantId));
+            return 0;
+        }
         return startMatching(tenantId, alertId, reference, title, severity, source, sourceIp, destinationIp, false);
     }
 
     /**
      * {@link #onAlert} for at-least-once delivery: skips playbooks that already ran for this alert, and reports a
-     * failure (after trying the others) so the event is delivered again.
+     * failure (after trying the others) so the event is delivered again. Only ENQUEUES the runs (isolated executor, in
+     * every mode): the outbox must never wait for a connector. Deferred while the tenant may not act.
      */
     public int onAlertOnce(UUID tenantId, UUID alertId, String reference, String title, String severity, String source,
                            String sourceIp, String destinationIp) {
+        String paused = control.pausedBecause(tenantId);
+        if (paused != null) {
+            throw new DeliveryDeferredException(paused, properties.pausePoll());
+        }
         return startMatching(tenantId, alertId, reference, title, severity, source, sourceIp, destinationIp, true);
     }
 
@@ -302,6 +371,7 @@ public class PlaybookService {
                 continue;
             }
             try {
+                List<UUID> created = new ArrayList<>(1);
                 Boolean ran = transactions.execute(status -> {
                     Playbook playbook = playbooks.findById(candidate.getId()).orElseThrow();
                     if (redeliverable && runs.existsByPlaybookIdAndAlertIdAndTriggerType(playbook.getId(), alertId,
@@ -314,11 +384,18 @@ public class PlaybookService {
                         log.info("Playbook {} not started for {}: hourly limit reached or not active", playbook.getReference(), reference);
                         return false;
                     }
-                    executor.start(playbook, TriggerType.ALERT, alertId,
-                            alertContext(reference, title, severity, source, sourceIp, destinationIp), Actor.SYSTEM);
+                    Map<String, String> context = alertContext(reference, title, severity, source, sourceIp, destinationIp);
+                    if (redeliverable || properties.isolated()) {
+                        PlaybookRun run = executor.create(playbook, TriggerType.ALERT, alertId, context, Actor.SYSTEM);
+                        runner.enqueue(run, null, Actor.SYSTEM);
+                        created.add(run.getId());
+                    } else {
+                        executor.start(playbook, TriggerType.ALERT, alertId, context, Actor.SYSTEM);
+                    }
                     return true;
                 });
                 started += Boolean.TRUE.equals(ran) ? 1 : 0;
+                created.forEach(runner::nudge);
             } catch (RuntimeException e) {
                 log.warn("Playbook {} could not start for alert {}: {}", candidate.getReference(), reference, e.getMessage());
                 failure = e;
@@ -330,20 +407,42 @@ public class PlaybookService {
         return started;
     }
 
-    /** Resumes runs whose retry delay has passed (scheduler; tests call it directly). */
+    /**
+     * One worker round (scheduler; tests call it directly): runs of the isolated executor, then legacy runs whose retry
+     * delay has passed. Both check suspension, the emergency stop and the age of the pending work.
+     */
     public int processDue() {
+        return runner.work() + processLegacy();
+    }
+
+    private int processLegacy() {
         List<UUID> runIds = transactions.execute(status -> runSteps
                 .findByStatusAndNextAttemptAtLessThanEqual(StepStatus.RETRY_WAIT, clock.instant()).stream()
                 .map(PlaybookRunStep::getRunId).distinct().toList());
         int resumed = 0;
         for (UUID runId : runIds == null ? List.<UUID>of() : runIds) {
             try {
-                transactions.executeWithoutResult(status -> {
-                    PlaybookRun run = runs.findById(runId).orElseThrow();
-                    if (!run.getStatus().finished()) {
-                        executor.advance(run, Actor.SYSTEM);
+                Boolean adopted = transactions.execute(status -> {
+                    PlaybookRun run = runs.lockById(runId).orElseThrow();
+                    if (run.getStatus() != RunStatus.RETRY_WAIT || runner.owns(runId) || !control.mayAct(run.getTenantId())) {
+                        return false;
                     }
+                    PlaybookRunStep waiting = runSteps.findByRunIdOrderByStepIndex(runId).stream()
+                            .filter(s -> s.getStatus() == StepStatus.RETRY_WAIT).findFirst().orElse(null);
+                    Instant now = clock.instant();
+                    if (waiting == null || waiting.getNextAttemptAt().isAfter(now)) {
+                        return false;
+                    }
+                    if (waiting.getNextAttemptAt().plus(properties.maxResumeAge()).isBefore(now)) {
+                        executor.failStale(run, waiting, executor.steps(run.stepsSnapshot()).get(waiting.getStepIndex()), Actor.SYSTEM);
+                        return false;
+                    }
+                    continueRun(run, null, Actor.SYSTEM);
+                    return runner.owns(runId);
                 });
+                if (Boolean.TRUE.equals(adopted)) {
+                    runner.drive(runId, properties.workerBudget());
+                }
                 resumed++;
             } catch (RuntimeException e) {
                 log.warn("Playbook run {} could not be resumed: {}", runId, e.getMessage());
@@ -454,6 +553,10 @@ public class PlaybookService {
         Playbook playbook = load(tenantId, id);
         Conflicts.requireVersion(playbook.getVersion(), version);
         return playbook;
+    }
+
+    private PlaybookRun lockRun(UUID tenantId, UUID runId) {
+        return runs.lockByIdAndTenantId(runId, tenantId).orElseThrow(() -> new ResourceNotFoundException("Playbook run", runId));
     }
 
     private PlaybookRun loadRun(UUID tenantId, UUID runId) {

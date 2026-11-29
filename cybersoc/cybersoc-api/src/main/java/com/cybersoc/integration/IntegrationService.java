@@ -26,6 +26,7 @@ import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.CurrentUserProvider;
 import com.cybersoc.security.Permissions;
+import com.cybersoc.tenant.TenantDirectory;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Clock;
@@ -61,10 +62,12 @@ public class IntegrationService {
     private final AuditService audit;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
+    private final TenantDirectory tenants;
 
     public IntegrationService(IntegrationRepository integrations, IntegrationQueryRepository queries,
                               ConnectorCatalog catalog, SecretCipher cipher, AuditService audit,
-                              CurrentUserProvider currentUser, Clock clock) {
+                              CurrentUserProvider currentUser, Clock clock, TenantDirectory tenants) {
+        this.tenants = tenants;
         this.integrations = integrations;
         this.queries = queries;
         this.catalog = catalog;
@@ -253,6 +256,9 @@ public class IntegrationService {
     public int checkAll() {
         int checked = 0;
         for (Integration integration : integrations.findByEnabledTrue()) {
+            if (!tenants.isActive(integration.getTenantId())) {
+                continue; // no outgoing calls for a suspended organisation
+            }
             catalog.find(integration.getConnectorType()).ifPresent(c -> checkAndRecord(c, integration, null));
             checked++;
         }
@@ -276,6 +282,7 @@ public class IntegrationService {
     // ---- actions -------------------------------------------------------------------
 
     /**
+     * LEGACY execution mode only (inside the caller's transaction); the isolated mode uses {@link ConnectorGateway}.
      * Runs a connector action for a playbook step. Disabled or unknown integrations fail permanently (no retry). Every
      * attempt is audited at this boundary, with the actor (null for automatic runs) and the outcome.
      */

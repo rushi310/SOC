@@ -4,6 +4,7 @@ import com.cybersoc.alert.AlertService;
 import com.cybersoc.common.outbox.OutboxConsumer;
 import com.cybersoc.common.outbox.OutboxMessage;
 import com.cybersoc.common.scheduling.JobLocks;
+import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import com.cybersoc.alert.AlertService.AlertRaisedEvent;
@@ -38,8 +39,12 @@ class PlaybookTriggers {
 
         private final PlaybookService playbooks;
         private final ObjectMapper json;
+        private final PlaybookProperties properties;
+        private final Clock clock;
 
-        FromOutbox(PlaybookService playbooks, ObjectMapper json) {
+        FromOutbox(PlaybookService playbooks, ObjectMapper json, PlaybookProperties properties, Clock clock) {
+            this.properties = properties;
+            this.clock = clock;
             this.playbooks = playbooks;
             this.json = json;
         }
@@ -61,6 +66,9 @@ class PlaybookTriggers {
 
         @Override
         public void handle(OutboxMessage message) {
+            if (message.occurredAt().plus(properties.maxResumeAge()).isBefore(clock.instant())) {
+                return; // e.g. raised before a long suspension: an automatic reaction would come far too late
+            }
             AlertRaisedEvent e = json.readValue(message.payload(), AlertRaisedEvent.class);
             playbooks.onAlertOnce(message.tenantId(), e.alertId(), e.reference(), e.title(), e.severity().name(), e.source(),
                     e.sourceIp(), e.destinationIp());

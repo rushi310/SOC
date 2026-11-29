@@ -28,3 +28,8 @@ logging:
   structured:
     format:
       console: ecs   # one JSON object per line (Elastic Common Schema) for the log pipeline; traceId is in the MDC
+
+cybersoc:
+  playbooks:
+    scheduler:
+      enabled: true                # retries and recovery of playbook runs, also without the demo profile
