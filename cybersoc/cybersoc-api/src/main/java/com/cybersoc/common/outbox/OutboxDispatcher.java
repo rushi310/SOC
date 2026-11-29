@@ -232,7 +232,8 @@ public class OutboxDispatcher {
 
         @Scheduled(initialDelayString = "PT5S", fixedDelayString = "${cybersoc.outbox.interval-ms:1000}")
         void dispatch() {
-            locks.runExclusive("outbox-dispatcher", Duration.ofMinutes(5), Duration.ZERO, dispatcher::dispatchDue);
+            // Short: a killed instance must not hold up delivery. Overlap is harmless, rows are claimed one by one.
+            locks.runExclusive("outbox-dispatcher", Duration.ofSeconds(30), Duration.ZERO, dispatcher::dispatchDue);
         }
 
         @Scheduled(initialDelayString = "PT3M", fixedDelayString = "PT1H")

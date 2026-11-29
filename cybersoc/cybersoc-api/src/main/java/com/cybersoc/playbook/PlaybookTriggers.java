@@ -93,7 +93,8 @@ class PlaybookTriggers {
 
         @Scheduled(initialDelayString = "PT10S", fixedDelayString = "${cybersoc.playbooks.scheduler.interval-ms:10000}")
         void run() {
-            locks.runExclusive("playbook-retries", Duration.ofMinutes(5), interval.multipliedBy(9).dividedBy(10),
+            // Short, so another instance recovers soon after a crash. Overlap is harmless: every run is locked or leased.
+            locks.runExclusive("playbook-retries", Duration.ofMinutes(1), interval.multipliedBy(9).dividedBy(10),
                     playbooks::processDue);
         }
     }
