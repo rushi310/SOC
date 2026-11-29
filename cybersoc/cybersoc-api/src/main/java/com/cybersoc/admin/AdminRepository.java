@@ -6,9 +6,9 @@ import com.cybersoc.admin.AdminDtos.RoleRef;
 import com.cybersoc.admin.AdminDtos.RoleView;
 import com.cybersoc.admin.AdminDtos.TenantSummary;
 import com.cybersoc.admin.AdminDtos.UserSummary;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -333,7 +333,7 @@ class AdminRepository {
     private Map<String, Object> details(String text) {
         try {
             return text == null ? Map.of() : json.readValue(text, new TypeReference<Map<String, Object>>() {});
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return Map.of();
         }
     }

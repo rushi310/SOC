@@ -14,9 +14,9 @@ import com.cybersoc.exposure.ExposureEnums.ExposureEventType;
 import com.cybersoc.exposure.ExposureEnums.ExposureKind;
 import com.cybersoc.exposure.ExposureEnums.ExposureStatus;
 import com.cybersoc.exposure.RiskScoring.Factor;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Array;
 import java.sql.ResultSet;
@@ -454,7 +454,7 @@ class ExposureQueryRepository {
     private List<Factor> factors(String text) {
         try {
             return text == null ? List.of() : json.readValue(text, new TypeReference<List<Factor>>() {});
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return List.of();
         }
     }
@@ -462,7 +462,7 @@ class ExposureQueryRepository {
     private String write(Object value) {
         try {
             return json.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

@@ -1,6 +1,7 @@
 package com.cybersoc.common.exception;
 
 import com.cybersoc.common.web.CorrelationIdFilter;
+import java.net.URI;
 import java.util.Map;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,8 @@ import org.springframework.http.ProblemDetail;
  */
 public final class ProblemDetailFactory {
 
+    private static final URI BLANK = URI.create("about:blank");
+
     private ProblemDetailFactory() {}
 
     public static ProblemDetail create(HttpStatus status, String code, String detail) {
@@ -24,6 +27,9 @@ public final class ProblemDetailFactory {
 
     /** Adds {@code code} (unless already present) and the current request's trace id. */
     public static void enrich(ProblemDetail body, String defaultCode) {
+        if (body.getType() == null) {
+            body.setType(BLANK); // Spring 7 omits the default type; clients have always received it
+        }
         Map<String, Object> props = body.getProperties();
         if (props == null || !props.containsKey("code")) {
             body.setProperty("code", defaultCode);

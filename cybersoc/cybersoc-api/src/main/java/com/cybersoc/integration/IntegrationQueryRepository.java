@@ -4,9 +4,9 @@ import com.cybersoc.integration.IntegrationDtos.HealthCheckResponse;
 import com.cybersoc.integration.IntegrationDtos.IngestBatchResponse;
 import com.cybersoc.integration.IntegrationDtos.IngestError;
 import com.cybersoc.integration.IntegrationDtos.IntegrationSummary;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -97,7 +97,7 @@ class IntegrationQueryRepository {
         String errorJson;
         try {
             errorJson = json.writeValueAsString(errors.size() > 20 ? errors.subList(0, 20) : errors);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             errorJson = "[]";
         }
         UUID id = jdbc.queryForObject("""
@@ -141,7 +141,7 @@ class IntegrationQueryRepository {
     private List<IngestError> read(String text) {
         try {
             return json.readValue(text, new TypeReference<List<IngestError>>() {});
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return List.of();
         }
     }

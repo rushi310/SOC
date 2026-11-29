@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.cybersoc.support.AbstractIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
@@ -148,14 +148,14 @@ class AdministrationIT extends AbstractIntegrationTest {
         send(patch("/api/v1/admin/users/" + id), manager, body("displayName", "Renamed")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.displayName").value("Renamed"));
         JsonNode detail = read(send(get("/api/v1/admin/users/" + id), manager, null));
-        assertThat(detail.get("recentActivity").findValuesAsText("action")).contains("USER_DISABLED", "USER_ENABLED", "USER_UPDATED");
+        assertThat(detail.get("recentActivity").findValuesAsString("action")).contains("USER_DISABLED", "USER_ENABLED", "USER_UPDATED");
 
         // Other organisations' users do not exist here.
         UUID other = newTenant();
         String foreign = newUser(other, "TIER1_ANALYST");
         send(get("/api/v1/admin/users/" + userId(foreign)), manager, null).andExpect(status().isNotFound());
         send(post("/api/v1/admin/users/" + userId(foreign) + "/disable"), manager, null).andExpect(status().isNotFound());
-        assertThat(read(send(get("/api/v1/admin/users"), manager, null)).findValuesAsText("email")).doesNotContain(foreign);
+        assertThat(read(send(get("/api/v1/admin/users"), manager, null)).findValuesAsString("email")).doesNotContain(foreign);
     }
 
     @Test
@@ -183,7 +183,7 @@ class AdministrationIT extends AbstractIntegrationTest {
         // Another tenant can neither see nor assign it; the database refuses the cross-tenant assignment too.
         UUID other = newTenant();
         String otherOwner = accessToken(newUser(other, "PLATFORM_OWNER"));
-        assertThat(read(send(get("/api/v1/admin/roles"), otherOwner, null)).findValuesAsText("code")).doesNotContain("CUSTOM_ASSET_STEWARD");
+        assertThat(read(send(get("/api/v1/admin/roles"), otherOwner, null)).findValuesAsString("code")).doesNotContain("CUSTOM_ASSET_STEWARD");
         String foreign = newUser(other);
         send(put("/api/v1/admin/users/" + userId(foreign) + "/roles"), otherOwner, body("roleIds", List.of(role.get("id").asText())))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("INVALID_ROLE"));
@@ -256,7 +256,7 @@ class AdministrationIT extends AbstractIntegrationTest {
         String auditor = accessToken(newUser(tenant, "AUDITOR"));
         JsonNode system = read(send(get("/api/v1/admin/system"), auditor, null).andExpect(status().isOk()));
         assertThat(system.get("database").asText()).startsWith("PostgreSQL");
-        assertThat(system.get("migrations").findValuesAsText("version")).contains("15", "14", "13", "12");
+        assertThat(system.get("migrations").findValuesAsString("version")).contains("15", "14", "13", "12");
         assertThat(system.get("tenantData").get("users").asLong()).isGreaterThanOrEqualTo(3);
         send(get("/api/v1/admin/system"), accessToken(newUser(tenant, "TIER1_ANALYST")), null).andExpect(status().isForbidden());
 

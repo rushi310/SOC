@@ -21,9 +21,9 @@ import com.cybersoc.asset.AssetEnums.LinkTargetType;
 import com.cybersoc.asset.AssetEnums.ReviewStatus;
 import com.cybersoc.common.api.PageResponse;
 import com.cybersoc.common.api.SortSpec;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -575,7 +575,7 @@ class AssetQueryRepository {
     private String write(Map<String, Object> details) {
         try {
             return json.writeValueAsString(details == null ? Map.of() : details);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -583,7 +583,7 @@ class AssetQueryRepository {
     private Map<String, Object> read(String text) {
         try {
             return text == null ? Map.of() : json.readValue(text, new TypeReference<Map<String, Object>>() {});
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return Map.of();
         }
     }

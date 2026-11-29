@@ -27,8 +27,8 @@ import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.CurrentUserProvider;
 import com.cybersoc.security.Permissions;
 import com.cybersoc.user.UserDirectoryService;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -280,7 +280,7 @@ public class ReportService {
     private byte[] jsonBytes(RunDetail run) {
         try {
             return json.writerWithDefaultPrettyPrinter().writeValueAsBytes(run);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

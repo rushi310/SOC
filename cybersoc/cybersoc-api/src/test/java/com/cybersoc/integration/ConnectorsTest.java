@@ -12,7 +12,7 @@ import com.cybersoc.integration.connector.Connector.ConnectorContext;
 import com.cybersoc.integration.connector.Connector.EventRecord;
 import com.cybersoc.integration.connector.ConnectorCatalog;
 import com.cybersoc.integration.connector.SimulatedConnectors;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;

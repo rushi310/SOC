@@ -18,9 +18,9 @@ import com.cybersoc.hunting.HuntDtos.TimelineEntry;
 import com.cybersoc.hunting.HuntEnums.AlertOrigin;
 import com.cybersoc.hunting.HuntEnums.HuntStatus;
 import com.cybersoc.hunting.HuntEnums.Outcome;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -351,7 +351,7 @@ class HuntQueryRepository {
     <T> T read(String text, TypeReference<T> type) {
         try {
             return json.readValue(text, type);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Unreadable JSON column", e);
         }
     }

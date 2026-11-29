@@ -31,8 +31,11 @@ spring:
     locations: classpath:db/migration
 
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
+    # Jackson 3 (Spring Boot 4) changed several defaults; these keep the API behaviour recorded in JsonContractIT.
+    use-jackson2-defaults: true
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
 
   threads:
     virtual:

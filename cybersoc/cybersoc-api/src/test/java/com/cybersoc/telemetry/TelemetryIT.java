@@ -11,7 +11,7 @@ import com.cybersoc.support.AbstractIntegrationTest;
 import com.cybersoc.telemetry.query.EventMatcher;
 import com.cybersoc.telemetry.query.QueryParser;
 import com.cybersoc.telemetry.query.TelemetryField;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;

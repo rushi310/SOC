@@ -13,7 +13,7 @@ import com.cybersoc.alert.AlertService;
 import com.cybersoc.alert.AlertService.NewAlert;
 import com.cybersoc.common.domain.Severity;
 import com.cybersoc.support.AbstractIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;

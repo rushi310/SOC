@@ -15,9 +15,9 @@ import com.cybersoc.detection.DetectionDtos.TimelineEntry;
 import com.cybersoc.detection.DetectionDtos.VersionResponse;
 import com.cybersoc.detection.DetectionEnums.RuleStatus;
 import com.cybersoc.telemetry.TelemetryDtos.AlertGroup;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -338,7 +338,7 @@ class DetectionQueryRepository {
     private <T> T read(String text, TypeReference<T> type) {
         try {
             return json.readValue(text, type);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Unreadable JSON column", e);
         }
     }

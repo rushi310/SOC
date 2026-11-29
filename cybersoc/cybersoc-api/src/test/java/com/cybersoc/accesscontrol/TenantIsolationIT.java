@@ -5,7 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.cybersoc.support.AbstractIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,6 +86,6 @@ class TenantIsolationIT extends AbstractIntegrationTest {
                 "/api/v1/exposure-scans")) {
             assertThat(call("GET", list, b, null).size()).as(list).isZero();
         }
-        assertThat(call("GET", "/api/v1/admin/roles", b, null).findValuesAsText("name")).doesNotContain("Iso role");
+        assertThat(call("GET", "/api/v1/admin/roles", b, null).findValuesAsString("name")).doesNotContain("Iso role");
     }
 }

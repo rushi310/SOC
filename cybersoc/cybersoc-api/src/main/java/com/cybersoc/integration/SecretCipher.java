@@ -1,9 +1,9 @@
 package com.cybersoc.integration;
 
 import com.cybersoc.common.exception.BusinessException;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -60,7 +60,7 @@ public class SecretCipher {
             cipher.updateAAD(associatedData.getBytes(StandardCharsets.UTF_8));
             byte[] sealed = cipher.doFinal(json.writeValueAsBytes(secrets));
             return "v1:" + Base64.getEncoder().encodeToString(ByteBuffer.allocate(iv.length + sealed.length).put(iv).put(sealed).array());
-        } catch (GeneralSecurityException | JsonProcessingException e) {
+        } catch (GeneralSecurityException | JacksonException e) {
             throw new IllegalStateException("Could not encrypt connector secrets", e);
         }
     }
@@ -77,7 +77,7 @@ public class SecretCipher {
             cipher.updateAAD(associatedData.getBytes(StandardCharsets.UTF_8));
             byte[] plain = cipher.doFinal(data, IV_BYTES, data.length - IV_BYTES);
             return json.readValue(plain, new TypeReference<Map<String, String>>() {});
-        } catch (GeneralSecurityException | java.io.IOException | IllegalArgumentException e) {
+        } catch (GeneralSecurityException | JacksonException | IllegalArgumentException e) {
             throw new IllegalStateException("Connector secrets could not be decrypted (wrong key or tampered data)", e);
         }
     }
