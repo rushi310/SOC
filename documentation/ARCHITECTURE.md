@@ -245,7 +245,7 @@ returning DTO records directly.
 | ADR-8 | Monorepo at `enterprise-platform/` | Frontend, API, infra and docs change together (e.g. an API contract plus its Angular model) in one commit/PR; one CI pipeline |
 | ADR-9 | Remove Bootstrap 4 | No template used it; its global Reboot conflicted with Material; prod CSS went 226 kB → 84 kB |
 | ADR-10 | `.gitattributes` forces LF for `mvnw`, `*.sh`, YAML | Developers use `core.autocrlf=true` on Windows; CRLF scripts fail inside Linux containers/CI |
-| ADR-11 | Spring Security OAuth2 resource server for JWT validation (HS256) | Battle-tested validation instead of a hand-written filter; HS256 fits one issuer/verifier; switch to RS256 if other services verify tokens |
+| ADR-11 | Spring Security OAuth2 resource server for JWT validation (HS256) | Battle-tested validation instead of a hand-written filter; HS256 fits one issuer/verifier. Since 19.7 RS256 is accepted (not issued) for later services that verify with a public key ([JWT_KEYS.md](JWT_KEYS.md)) |
 | ADR-12 | Access token in memory + rotating refresh token in HttpOnly cookie | XSS cannot read a long-lived credential; reload restores the session silently; rotation + reuse detection limits a stolen refresh token |
 | ADR-13 | CSRF enforced only on cookie-authenticated endpoints | Bearer-header endpoints are not CSRF-able; keeps the API simple for non-browser clients |
 | ADR-14 | Permissions embedded in the JWT | No DB lookup per request; trade-off: role changes apply within 15 min |

@@ -1,6 +1,7 @@
 # Security Migration Design
 
-> Status: Phase 18, **design only**. Nothing here is implemented; authentication is unchanged (HS256, `SessionGuard`).
+> Status: design of Phase 18. **Implemented: step 2 of the rollout (RS256 accepted, JWKS published, Phase 19.7), see [JWT_KEYS.md](JWT_KEYS.md).**
+> Everything else is design only; tokens are still issued with HS256.
 > It must be approved and implemented before a second service may verify tokens.
 
 ## 1. Today

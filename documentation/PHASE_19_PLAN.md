@@ -1,6 +1,6 @@
 # Phase 19 Implementation Plan: Playbook Readiness
 
-> Status: 19.1–19.6 approved and implemented ([PLAYBOOK_EXECUTION.md](PLAYBOOK_EXECUTION.md)); the rest is a plan. Differences from the
+> Status: 19.1–19.7 approved and implemented ([PLAYBOOK_EXECUTION.md](PLAYBOOK_EXECUTION.md), [JWT_KEYS.md](JWT_KEYS.md)); the rest is a plan. Differences from the
 > plan: P2 was confirmed for the worker only; an unknown outcome **pauses** the run for an independent approval instead of failing it, so no
 > API change was needed for confirmation. Written for commit `4caed8d`. Evidence: code reading, plus read-only catalogue queries on the isolated demo
 > database. Findings marked *(by reading)* were not reproduced by a test; step 19.1 does that first.

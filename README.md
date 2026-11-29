@@ -94,7 +94,7 @@ Open http://localhost:8088 and sign in with the `DEMO_USER_PASSWORD` you chose:
 
 | Suite | Result (2026-11-29, local) |
 |---|---|
-| Backend unit / integration (Testcontainers, PostgreSQL 16) | 251 / 286 passing |
+| Backend unit / integration (Testcontainers, PostgreSQL 16) | 278 / 298 passing |
 | Angular specs | 228 passing |
 | Browser end-to-end against the Docker stack | 28 / 28, three consecutive runs |
 | k6 smoke: 20 virtual users, laptop, synthetic data | 5,653 requests, 0 failed, p95 33 ms (not a capacity test) |

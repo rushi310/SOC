@@ -29,6 +29,8 @@ variable (`RequiredConfigurationCheck`).
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | yes | PostgreSQL 16 (`jdbc:postgresql://host:5432/cybersoc?sslmode=verify-full` on RDS) |
 | `JWT_SECRET` | yes | HS256 key for access tokens, ≥ 32 bytes (`openssl rand -hex 32`) |
 | `JWT_SECRET_PREVIOUS` | no | Previous key during a rotation (see §7) |
+| `JWT_RSA_PUBLIC_KEYS` | no | RSA **public** keys whose RS256 tokens are accepted ([JWT_KEYS.md](JWT_KEYS.md)). Empty = RS256 refused. Protect like a secret |
+| `JWT_REVOKED_KIDS` | no | Key ids that are refused at once |
 | `CONNECTOR_SECRET_KEY` | no | AES key for stored connector secrets (connectors are simulated) |
 | `DEMO_USER_PASSWORD` | `demo` only | Password of the synthetic demo users (stored as BCrypt) |
 | `CYBERSOC_BOOTSTRAP_OWNER_EMAIL` | first start of `prod` | Creates the operator organisation and its owner (§5) |
@@ -133,7 +135,7 @@ GRANT CREATE ON SCHEMA public TO cybersoc_app;   -- Flyway creates and owns the 
 ```
 
 **Key rotation (JWT):** set `JWT_SECRET_PREVIOUS` to the current key and `JWT_SECRET` to a new one, roll out, wait
-15 minutes (access-token lifetime), remove `JWT_SECRET_PREVIOUS`, roll out again. Nobody is signed out.
+15 minutes (access-token lifetime), remove `JWT_SECRET_PREVIOUS`, roll out again. Nobody is signed out. RS256 keys and emergency revocation: [JWT_KEYS.md](JWT_KEYS.md).
 
 ## 8. CI/CD (GitHub Actions)
 

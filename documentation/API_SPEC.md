@@ -54,7 +54,8 @@ plus `Set-Cookie: cs_refresh=<opaque>; Path=/api/v1/auth; HttpOnly; Secure; Same
 - Refresh with a missing, expired or revoked cookie → `401 INVALID_REFRESH_TOKEN` and the cookie is cleared.
 
 **Access token claims:** `iss=cybersoc-api`, `sub`=user id, `tid`=tenant id, `email`, `name`, `roles[]`, `perms[]`, `sv` (security version), `iat`, `exp` (15 min).
-HS256, signed with `JWT_SECRET` (≥ 32 bytes, environment only in prod).
+HS256, signed with `JWT_SECRET` (≥ 32 bytes, environment only in prod). RS256 tokens with a configured key are accepted too, but not
+issued; `GET /.well-known/jwks.json` (internal, outside `/api`) publishes the public keys. See [JWT_KEYS.md](JWT_KEYS.md).
 
 ## Audit: `/api/v1/audit-logs`
 | Method | Path | Permission | Description |
