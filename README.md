@@ -1,143 +1,138 @@
 # CyberSOC Enterprise: Security Operations Command Center
 
-Enterprise SOC management platform: Angular 14 SPA + Spring Boot 3.5 (Java 21) modular monolith + PostgreSQL 16.
+A multi-tenant SOC platform: alert triage, incident response, investigations, threat intelligence, hunting, detection
+engineering, playbooks, asset exposure, reporting and administration.
 
-## Repository layout (monorepo)
+**Angular 14** · **Spring Boot 3.5 / Java 21** modular monolith · **PostgreSQL 16** · Docker
 
+> **Status and honesty note.** This is a portfolio project. All data is synthetic, and every connector, scanner, feed and
+> containment action is **SIMULATED** (enforced by database constraints). It runs locally and as a production-like Docker
+> stack. The Kubernetes manifests and Terraform code are validated but have **never been deployed**, and the GitHub
+> Actions workflows have **never run**. See [Known limitations](#known-limitations).
+
+![Command Center](documentation/screenshots/02-dashboard.png)
+
+## Features
+
+| Area | What it does |
+|---|---|
+| **Command Center** | KPIs, MTTD/MTTR, SLA, alert trends, live feed, analyst workload, integration health |
+| **Alert Operations** | Server-side queue (filter, sort, page, search), assignment, status workflow, dispositions, escalation, history |
+| **Incident Response** | Lifecycle, tasks, evidence references, timeline, containment with four-eyes approval (execution simulated) |
+| **Investigations** | Observables, relationship map, links, notes, verdicts |
+| **Threat Intelligence** | Indicators with explainable scoring, actors, campaigns, reports, simulated enrichment |
+| **Threat Hunting** | Query language over synthetic telemetry, saved hunts, run snapshots, findings to alerts and rules |
+| **Detection Engineering** | Immutable rule versions, test cases and backtests, deploy gate, scheduled engine, ATT&CK coverage |
+| **Automation** | Playbooks with approvals, retries with backoff, alert triggers, full attempt history |
+| **Integrations** | Connector framework (simulated only), encrypted secrets, health checks, token-authenticated ingestion |
+| **Assets and Exposure** | Inventory, simulated discovery and scans, vulnerability workflow, explainable risk scores |
+| **Reports** | Six report types, schedules, immutable snapshots, CSV/JSON export, custom dashboards |
+| **Administration** | Users, invitations, custom roles, organisations, system status, searchable audit log |
+
+<table>
+<tr><td><img src="documentation/screenshots/03-alert-queue.png" alt="Alert queue"></td><td><img src="documentation/screenshots/05-incident.png" alt="Incident"></td></tr>
+<tr><td><img src="documentation/screenshots/09-attack-coverage.png" alt="ATT&CK coverage"></td><td><img src="documentation/screenshots/12-asset-inventory.png" alt="Asset inventory"></td></tr>
+<tr><td><img src="documentation/screenshots/14-report-dashboard.png" alt="Report dashboard"></td><td><img src="documentation/screenshots/17-system-status.png" alt="System status"></td></tr>
+</table>
+
+All 18 screenshots: [documentation/screenshots/](documentation/screenshots/) (synthetic data).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    user["Browser: Angular SPA"] -->|HTTPS| web["Nginx: static files, CSP, /api proxy"]
+    web -->|"JSON + JWT"| api["Spring Boot API<br/>modular monolith, 1..N replicas"]
+    api -->|JDBC| db[("PostgreSQL 16")]
 ```
-enterprise-platform/                 ← Git root (remote: github.com/rushi310/SOC)
-├── cybersoc/
-│   ├── cybersoc-angular/            Angular 14 + Angular Material frontend
-│   └── cybersoc-api/                Spring Boot 3.5 / Java 21 API
-├── infrastructure/
-│   ├── docker/                      docker-compose.yml (PostgreSQL for local dev), docker-compose.prod.yml
-│   ├── kubernetes/                  kustomize base + staging/production overlays
-│   └── terraform/                   AWS foundation (VPC, EKS, RDS, secrets, GitHub OIDC); not applied
-├── performance/k6/                  performance smoke test
-├── .github/workflows/               CI, security scanning, deployment
-├── documentation/                   ARCHITECTURE.md, DEVELOPMENT_PHASES.md, ...
-├── .gitattributes                   line-ending rules (mvnw/*.sh stay LF)
-└── .gitignore                       root rules (+ each project keeps its own)
-```
 
-`peoplecore/` sits in the same folder on disk but is a **separate project with its own Git repo**. It is ignored here.
+- **Security:** 15-minute JWTs with immediate revocation, rotating HttpOnly refresh cookies with reuse detection, 35
+  permissions across 8 system roles plus custom roles, append-only audit log. [SECURITY.md](documentation/SECURITY.md)
+- **Tenant isolation:** tenant only from the verified token, predicates in every query, composite foreign keys.
+- **Multi-instance:** shared rate limits and job leases in PostgreSQL.
+- **Size:** 255 API operations, 71 tables, 16 migrations, 15 lazy-loaded Angular features.
 
-## Prerequisites
-| Tool | Version | Check |
-|---|---|---|
-| Node.js / npm | 18+ (tested on 22) | `node -v` |
-| Java | 21 | `java -version` |
-| Docker Desktop | running | `docker info` |
+More: [ARCHITECTURE.md](documentation/ARCHITECTURE.md) · [ERD.md](documentation/ERD.md) · [API_REFERENCE.md](documentation/API_REFERENCE.md)
 
-Maven is not required: use the wrapper `./mvnw` (macOS/Linux/Git Bash) or `mvnw.cmd` (PowerShell/cmd).
+## Quick start
 
-## Run locally (3 terminals)
+| Goal | Guide |
+|---|---|
+| Install the prerequisites and create local secrets | [Installation](documentation/guides/INSTALLATION.md) |
+| Run and change the code (3 terminals) | [Local development](documentation/guides/LOCAL_DEVELOPMENT.md) |
+| Run everything in Docker with demo data | [Docker](documentation/guides/DOCKER.md) |
+| Kubernetes, AWS, CI/CD, operations | [Deployment](documentation/DEPLOYMENT.md) |
 
-**0. Local secrets (first time only)**
-
-No password, key or credential is committed. Each developer creates their own:
+Shortest path to a demo (Docker only; details in the Docker guide):
 ```bash
 cd infrastructure/docker
-cp .env.example .env            # PowerShell: Copy-Item .env.example .env
+cp .env.prod.example .env.prod     # then set POSTGRES_PASSWORD, JWT_SECRET, DEMO_USER_PASSWORD,
+                                   # SPRING_PROFILES_ACTIVE=prod,demo and COOKIE_SECURE=false
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --wait
 ```
-Edit `infrastructure/docker/.env` (git-ignored) and fill in the empty values, without quotes:
+Open http://localhost:8088 and sign in with the `DEMO_USER_PASSWORD` you chose:
 
-| Variable | Used by | Example generator |
-|---|---|---|
-| `POSTGRES_PASSWORD` | Docker Compose and the API's local profile | `openssl rand -hex 24` |
-| `DEMO_USER_PASSWORD` | Seed: password of the demo accounts on a **new** database (stored only as a BCrypt hash) | choose one you will remember |
-
-The API signs tokens with `JWT_SECRET` (at least 32 bytes). It must be an **environment variable** in the
-terminal that runs the API, and is never written to a file in the repository:
-```bash
-export JWT_SECRET="$(openssl rand -base64 48)"                     # macOS / Linux / Git Bash
-```
-```powershell
-$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-$env:JWT_SECRET = [Convert]::ToBase64String($b)                     # PowerShell (same for any value above)
-```
-A new `JWT_SECRET` only signs everyone out. Missing or empty values stop Compose and the API at startup
-with an error naming the variable.
-
-Optional: `CONNECTOR_SECRET_KEY` (at least 32 characters, environment variable like `JWT_SECRET`) encrypts the
-secrets of integrations. Without it everything works, but connector secrets (API keys) cannot be saved. Every
-connector is SIMULATED and never contacts a real system.
-
-**1. Database**
-```bash
-cd infrastructure/docker
-docker compose up -d --wait     # waits until PostgreSQL is healthy
-```
-
-**2. API** → http://localhost:8080 (same terminal where `JWT_SECRET` is set)
-```bash
-cd cybersoc/cybersoc-api
-./mvnw spring-boot:run          # PowerShell: .\mvnw.cmd spring-boot:run
-```
-The local profile reads the database settings and `DEMO_USER_PASSWORD` from `infrastructure/docker/.env`;
-real environment variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DEMO_USER_PASSWORD`) override it.
-Look for `Successfully applied … migrations` and `Started CybersocApiApplication`.
-
-**3. Frontend** → http://localhost:4200
-```bash
-cd cybersoc/cybersoc-angular
-npm install                     # first time / after dependency changes
-npm start                       # ng serve with proxy.conf.json (/api → :8080)
-```
-
-## Sign in (local demo accounts)
-All synthetic, local profile only. The password is the `DEMO_USER_PASSWORD` from your `.env`
-at the time the database was first created:
-
-| Email | Role |
+| Account | Role |
 |---|---|
 | `owner@cybersoc.example` | Platform Owner |
 | `manager@cybersoc.example` | SOC Manager |
-| `tier1@cybersoc.example` | Tier 1 Analyst |
-| `tier2@cybersoc.example` | Tier 2 Incident Responder |
-| `hunter@cybersoc.example` | Threat Hunter |
-| `detection@cybersoc.example` | Detection Engineer |
-| `intel@cybersoc.example` | Threat Intelligence Analyst |
-| `auditor@cybersoc.example` | Read-only Auditor |
-| `owner@northwind.example`, `analyst@northwind.example` | Platform Owner and Tier 1 of a second, separate demo organisation (tenant isolation) |
+| `tier1@cybersoc.example` / `tier2@cybersoc.example` | Tier 1 Analyst / Tier 2 Incident Responder |
+| `hunter@cybersoc.example` / `detection@cybersoc.example` | Threat Hunter / Detection Engineer |
+| `intel@cybersoc.example` / `auditor@cybersoc.example` | Threat Intelligence Analyst / Read-only Auditor |
+| `owner@northwind.example`, `analyst@northwind.example` | A second, separate organisation (tenant isolation) |
 
-The local profile also runs a **simulated** telemetry generator that inserts a synthetic alert every 20 seconds,
-an hourly exposure-maintenance job (risk scores, expiring risk acceptances; first run 20 s after start) and the report
-scheduler (every minute). Discovery and vulnerability scans are SIMULATED. Nothing is e-mailed: new users get a
-one-time activation link from **Administration → Users**, which the administrator hands over.
-To start over with freshly seeded data: `docker compose down -v && docker compose up -d --wait`.
-
-## Useful URLs
-| URL | What |
-|---|---|
-| http://localhost:4200 | Angular app |
-| http://localhost:8080/swagger-ui.html | API docs (local profile only) |
-| http://localhost:8080/api/v1/system/info | API info |
-| http://localhost:8080/actuator/health | Health (liveness/readiness) |
-| http://localhost:4200/api/v1/system/info | Same API **through the Angular proxy** |
+### Five-minute demo
+1. **Manager:** Command Center, then Alert Operations. Filter by severity, open an alert, assign it, escalate it.
+2. **Incident Response:** open an incident: linked alerts, tasks, evidence, containment request, Affected assets.
+3. **Detection Engineering → ATT&CK coverage**, then **Automation**: a run waiting for approval.
+4. **Assets:** highest risk first; open one to see why it scored that way.
+5. **Revocation:** sign in as tier1 in a private window. As owner, *Administration → Users → tier1 → Sign out
+   everywhere*. The next click in the private window lands on the sign-in page.
+6. **Isolation:** sign in as `owner@northwind.example`: only Northwind's data exists.
 
 ## Tests
-```bash
-# Frontend (Jasmine/Karma, headless Chrome)
-cd cybersoc/cybersoc-angular && npx ng test --watch=false --browsers=ChromeHeadless
 
-# Backend unit + MockMvc
-cd cybersoc/cybersoc-api && ./mvnw test
+| Suite | Result (2026-11-29, local) |
+|---|---|
+| Backend unit / integration (Testcontainers, PostgreSQL 16) | 229 / 202 passing |
+| Angular specs | 228 passing |
+| Browser end-to-end against the Docker stack | 28 / 28, three consecutive runs |
+| k6 smoke: 20 virtual users, laptop, synthetic data | 5,653 requests, 0 failed, p95 33 ms (not a capacity test) |
+| Production bundle | 482 kB initial (120 kB compressed) |
 
-# Backend unit + Testcontainers integration tests (needs Docker running)
-cd cybersoc/cybersoc-api && ./mvnw verify
+Commands and scope: [TESTING.md](documentation/TESTING.md).
+
+## Known limitations
+
+- **Not deployed:** Kubernetes and AWS code is validated only; GitHub workflows have never run.
+- **Angular 14 is out of support:** `npm audit` reports 4 high and 6 moderate advisories, so the CI frontend job would fail today.
+- **Container base images are outdated:** Trivy reports fixable critical OS-package findings in both images. Java dependencies, CodeQL and ZAP have not been scanned or run.
+- **No MFA**, no e-mail delivery, no self-service password reset.
+- **All integrations are simulated**; evidence is stored as references, not files.
+- **Tenant isolation is application-level** (plus foreign keys), without row-level security.
+
+Full list with plans: [SECURITY.md §7](documentation/SECURITY.md#7-open-items).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [ARCHITECTURE](documentation/ARCHITECTURE.md) · [ERD](documentation/ERD.md) · [DATABASE_SCHEMA](documentation/DATABASE_SCHEMA.md) | Design, diagrams, 47 decision records, schema |
+| [SECURITY](documentation/SECURITY.md) | Threat model, RBAC, tenant isolation, review findings, limitations |
+| [API_SPEC](documentation/API_SPEC.md) · [API_REFERENCE](documentation/API_REFERENCE.md) · [openapi.json](documentation/api/openapi.json) | Contracts, every endpoint with its permission |
+| [TESTING](documentation/TESTING.md) · [DEPLOYMENT](documentation/DEPLOYMENT.md) · [guides](documentation/guides/) | Tests, operations, installation |
+| [Alerts and incidents](documentation/ALERTS_AND_INCIDENTS.md) · [Investigations and intelligence](documentation/INVESTIGATIONS_AND_THREAT_INTEL.md) · [Hunting and detection](documentation/HUNTING_AND_DETECTION.md) · [Automation and integrations](documentation/AUTOMATION_AND_INTEGRATIONS.md) · [Assets, reports, administration](documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md) | Feature designs |
+| [DEVELOPMENT_PHASES](documentation/DEVELOPMENT_PHASES.md) | How it was built, batch by batch |
+| [Portfolio](documentation/portfolio/) | Case study, summary, resume bullets |
+
+## Repository layout
+
 ```
-
-## Stop
-```bash
-# Ctrl+C in the API and Angular terminals, then:
-cd infrastructure/docker && docker compose down        # keeps data
-docker compose down -v                                  # also deletes the database volume
+cybersoc/cybersoc-angular/   Angular SPA, Nginx config, e2e suite
+cybersoc/cybersoc-api/       Spring Boot API, Flyway migrations, tests
+infrastructure/              docker/, kubernetes/, terraform/
+performance/k6/              load smoke test
+documentation/               everything above
+.github/workflows/           CI, security, deploy (not run yet)
 ```
-
-Deployment (containers, Kubernetes, AWS, CI/CD, runbook): [documentation/DEPLOYMENT.md](documentation/DEPLOYMENT.md).
-
-Batch 7 (assets, exposure, reports, administration): [documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md](documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md).
-
-See [documentation/ARCHITECTURE.md](documentation/ARCHITECTURE.md) and
-[documentation/DEVELOPMENT_PHASES.md](documentation/DEVELOPMENT_PHASES.md).
+`peoplecore/` sits in the same folder on disk but is a separate project with its own Git repository; it is ignored here.

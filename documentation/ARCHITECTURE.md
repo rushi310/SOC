@@ -1,27 +1,91 @@
 # CyberSOC Enterprise: Architecture
 
-> Status: Batch 8. This document grows with each phase.
+> Status: final (Batch 9). Diagrams: [§1](#1-system-overview) and [ERD.md](ERD.md).
 
 ## 1. System overview
 
+**Containers and data flow**
+```mermaid
+flowchart LR
+    user["Analyst browser<br/>Angular 14 SPA"] -->|"HTTPS"| web["Nginx: cybersoc-web<br/>static files, CSP, /api proxy"]
+    web -->|"/api/v1 JSON + JWT"| api["cybersoc-api<br/>Spring Boot 3.5, Java 21<br/>modular monolith, 1..N replicas"]
+    push["Push connector (simulated)"] -->|"X-Ingest-Token"| web
+    api -->|"JDBC"| db[("PostgreSQL 16<br/>Flyway V1-V16, 71 tables")]
+    subgraph inside["Inside the API"]
+        jobs["Background jobs under leases:<br/>detection, playbooks, reports, exposure, health"]
+        sim["SIMULATED connectors, scanners, enrichment"]
+    end
+    api --- inside
+    prom["Prometheus (optional)"] -.->|"8081, internal only"| api
 ```
- Browser (Angular 14 SPA)
-        │  /api/v1/*  (JSON, JWT from Phase 2)
-        ▼
- Nginx (cybersoc-web image) or the Kubernetes ingress  ──  in dev: Angular CLI proxy (proxy.conf.json)
-        │
-        ▼
- cybersoc-api (Spring Boot 3.5, Java 21): modular monolith, N stateless replicas
-        │  JDBC (HikariCP)            /livez, /readyz (8080) · /actuator/* incl. Prometheus (8081, cluster-internal)
-        ▼
- PostgreSQL 16  (schema owned by Flyway)
+In development the Angular CLI proxy takes Nginx's place. On Kubernetes (manifests only, never deployed) the ingress
+routes `/api` directly to the API.
+
+**Backend modules**
+```mermaid
+flowchart TB
+    subgraph ops["Operations"]
+        alert --> incident
+        alert --> investigation
+        incident --> investigation
+    end
+    subgraph intelgrp["Intelligence"]
+        intel
+        telemetry --> detection
+        telemetry --> hunting
+        attack --> detection
+    end
+    subgraph auto["Automation"]
+        integration --> telemetry
+        playbook
+    end
+    subgraph posture["Posture"]
+        asset -->|"AssetChangedEvent"| exposure
+    end
+    subgraph plat["Platform"]
+        auth
+        user
+        accesscontrol
+        admin
+        tenant
+        report
+        dashboard
+        audit
+    end
+    detection -->|"raises"| alert
+    hunting -->|"raises"| alert
+    integration -->|"ingests"| alert
+    alert -->|"AlertRaisedEvent"| playbook
+    alert -->|"AlertRaisedEvent"| asset
+    plat -.->|"security and common used by all"| ops
+```
+
+**A request, and how access is revoked**
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as API
+    participant D as PostgreSQL
+    B->>A: GET /alerts, Bearer JWT (tid, perms, sv)
+    A->>A: verify signature, issuer, expiry
+    A->>D: SessionGuard: security_version, user and tenant status (cached 5 s)
+    alt sv current, user and tenant active
+        A->>A: PreAuthorize alerts.read
+        A->>D: SELECT ... WHERE tenant_id = tid
+        A-->>B: 200
+    else role changed, disabled, signed out, suspended
+        A-->>B: 401
+        B->>A: POST /auth/refresh (HttpOnly cookie + CSRF)
+        A-->>B: new token with current permissions, or 401 and sign-in
+    end
 ```
 
 **Why a modular monolith?** One deployable unit is easier to build, test, secure and operate
 for a small team. Each business domain (alert, incident, ...) is its own package with its own
-controller/service/repository/DTOs, and modules talk only through service interfaces, never
-through another module's repository or entities. If one domain later needs independent scaling,
-those boundaries make it possible to extract it.
+controller/service/repository/DTOs. Modules call each other's services or react to domain events. The boundaries are
+a convention, not enforced by the build, and have known exceptions: `auth` and `admin` share the `user` and refresh
+session repositories, most modules use the `AuditLog.Outcome` enum, and SQL read models (dashboard, reports, asset
+relations) join other modules' tables. Extracting a domain would start by removing those.
 
 ## 2. Repository layout
 
@@ -33,7 +97,11 @@ enterprise-platform/          ← Git root
 │   ├── cybersoc-angular/     Angular 14 SPA
 │   └── cybersoc-api/         Spring Boot API
 ├── infrastructure/
-│   └── docker/               docker-compose.yml (PostgreSQL for local dev)
+│   ├── docker/               docker-compose.yml (local PostgreSQL), docker-compose.prod.yml
+│   ├── kubernetes/           kustomize base and overlays (validated, not applied)
+│   └── terraform/            AWS foundation (validated, not applied)
+├── performance/k6/           load smoke test
+├── .github/workflows/        CI, security, deploy (not run yet)
 ├── documentation/            this folder
 ├── .gitattributes            LF for mvnw, *.sh, Dockerfile, YAML
 ├── .gitignore                root rules; excludes /peoplecore/ (separate repository)
@@ -49,9 +117,9 @@ Git root up and re-prefixed every path (138 pure renames, no content changes), s
 | Layer | Responsibility | Rule |
 |---|---|---|
 | `core/` | Singletons: HttpClient, interceptors, auth (Phase 2), guards | Imported **only** by AppModule (enforced in the constructor) |
-| `shared/` | Reusable dumb components, pipes, directives | No services with state; imported by feature modules |
+| `shared/` | Reusable components, pipes, directives (`SharedModule`); `ShellUiModule` is its Material-free part | Imported by feature modules; the shell imports only `ShellUiModule` |
 | `layout/` | Shell: sidebar, topbar, main layout | Hosts `<router-outlet>` for features |
-| `features/*` | One lazy-loaded NgModule per domain | Feature A never imports feature B |
+| `features/*` | One lazy-loaded NgModule per domain (15) | Features do not import each other (one exception: `playbooks` reuses the `integrations` API models) |
 
 **HTTP flow**
 `Component → FeatureService (typed) → HttpClient → XSRF → HttpErrorInterceptor → AuthInterceptor → API`
@@ -85,11 +153,13 @@ com.cybersoc
 ├── CybersocApiApplication
 ├── config/            OpenAPI (bearer scheme), Clock + scheduling, RequiredConfigurationCheck (fail-fast secrets)
 ├── security/          SecurityConfig (filter chain, CSRF, CORS), JwtConfig, SecurityProperties,
-│                      CurrentUser(Provider), Permissions, LoginRateLimiter, 401/403 Problem handlers
+│                      CurrentUser(Provider), Permissions, SessionGuard (token revocation), RateLimiter + stores,
+│                      LoginRateLimiter, 401/403 Problem handlers
 ├── common/
 │   ├── api/           PageResponse
 │   ├── exception/     BusinessException, ResourceNotFoundException, ProblemDetailFactory, GlobalExceptionHandler
-│   ├── web/           CorrelationIdFilter
+│   ├── web/           CorrelationIdFilter, RequestSizeLimitFilter
+│   ├── scheduling/    JobLocks (cluster-wide job leases)
 │   └── system/        SystemInfoController (GET /api/v1/system/info)
 ├── auth/              AuthController, AuthService, TokenService, RefreshSession(+Repository), RefreshCookies, dto/
 ├── user/              User entity, UserRepository, UserDirectoryService + AssigneeController (eligible assignees)
@@ -104,7 +174,7 @@ com.cybersoc
 ├── integration/       Integration, IntegrationService, IngestionService, SecretCipher, IntegrationController,
 │   │                  IngestController (X-Ingest-Token), health scheduler
 │   ├── connector/     Connector SPI, ConnectorCatalog, SimulatedConnector(s) (SIMULATED only)
-│   └── simulator/     SimulatedConnectorRuntime (local profile only; feeds the ingestion pipeline)
+│   └── simulator/     SimulatedConnectorRuntime (local and demo profiles; feeds the ingestion pipeline)
 ├── playbook/          Playbook, PlaybookRun, PlaybookRunStep, PlaybookDefinition (validation, templates),
 │                      PlaybookExecutor (steps, approvals, retries), PlaybookService, PlaybookTriggers, PlaybookController
 ├── asset/             Asset, AssetService (inventory, links, history), AssetAlertLinker (after commit), AssetDiscoveryService,
@@ -115,12 +185,12 @@ com.cybersoc
 │                      dashboards), ReportSchedule, CsvExport, ReportRepository, ReportController (+ scheduler)
 ├── tenant/            TenantDirectory (tenant state for other modules)
 └── admin/             AdminUserService, AdminRoleService, TenantAdminService (organisation, platform, system), GrantRules,
-                       AdminRepository, AdminController; auth/PasswordService + PasswordPolicy (one-time links)
+                       AdminRepository, AdminController, PlatformBootstrap (first owner in prod); auth/PasswordService + PasswordPolicy (one-time links)
                        See ASSETS_REPORTS_AND_ADMINISTRATION.md
 ```
 
-Modules depend on `common` and `security`, and talk to each other through services (for example `auth` calls
-`AuditService`), never through another module's repository.
+Modules depend on `common` and `security`, and talk to each other mainly through services (for example `auth` calls
+`AuditService`) and events (`AssetChangedEvent`, `AlertRaisedEvent`). Exceptions: see the note on boundaries in §1.
 
 **Read vs write models:** write paths (users, sessions, audit) use JPA entities. The dashboard is a read model:
 aggregate SQL (`FILTER`, `generate_series` zero-filling) through `NamedParameterJdbcTemplate` with bound parameters,
@@ -148,16 +218,19 @@ returning DTO records directly.
 | `local` | default | no defaults: git-ignored `infrastructure/docker/.env` (imported) or env vars; `JWT_SECRET` env var; non-Secure cookie (http) | yes (`db/seed`) + simulator | on |
 | `test` | `@ActiveProfiles("test")` | Testcontainers; test JWT secret; Secure cookie asserted | yes, simulator off | on |
 | `prod` | `SPRING_PROFILES_ACTIVE=prod` | **env vars only** (`DB_*`, `JWT_SECRET`), no defaults (fails fast) | no | off |
+| `prod,demo` | `SPRING_PROFILES_ACTIVE=prod,demo` | as prod, plus `DEMO_USER_PASSWORD` | yes + simulators (synthetic data only) | off |
 
 ### Database
 - Flyway owns the schema (`db/migration/V{n}__*.sql`); Hibernate runs with `ddl-auto=validate`.
-- Synthetic demo data lives in `db/seed/R__*.sql` (repeatable, idempotent) and is applied only in `local`.
+- Synthetic demo data lives in `db/seed/R__*.sql` (repeatable, idempotent) and is applied only in `local`, `test` and `prod,demo`.
 - Multi-tenancy: shared schema with a `tenant_id` column on every business table (see `V1__create_tenants.sql`).
   From Phase 2 the tenant comes from the authenticated JWT, never from a request parameter.
 
 ## 5. Observability (foundation)
 - Every request gets an `X-Request-Id` (`CorrelationIdFilter`), which is logged as `[traceId]` and returned in error bodies.
-- Actuator: `/actuator/health` (+ `/liveness`, `/readiness` for Kubernetes), `/actuator/info`, `/actuator/prometheus`.
+- Probes: `/livez` and `/readyz` on the main port. Actuator (`/actuator/health`, `/info`, `/prometheus`) is on port 8081 in `prod`;
+  in `local` it shares the main port and Prometheus needs a token.
+- `prod` logs JSON (ECS). A ServiceMonitor and alert rules exist for Kubernetes (never deployed).
 
 ## 6. Key decisions log
 | # | Decision | Reason |

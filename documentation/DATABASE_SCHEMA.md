@@ -12,24 +12,8 @@ Synthetic demo data lives in `db/seed` and is applied only in the `local` and `t
 - Optimistic locking: a `version BIGINT` column on rows that users edit concurrently.
 - Human-friendly references (`ALT-000123`, `INC-000045`) come from a sequence via a generated column.
 
-## ER diagram (Batch 3)
-
-```
-tenants 1───* users *───* roles *───* permissions
-   │            │  (user_roles)   (role_permissions)
-   │            ├──* refresh_sessions        (rotation family, hashed tokens)
-   │            └──* audit_logs (actor)
-   ├──* audit_logs
-   ├──* integrations 1───* alerts *───0..1 users (assignee)
-   ├──* alerts *───0..1 incidents            (incident_id, composite FK on tenant_id)
-   │      └──* alert_events                  (history)
-   ├──* incidents *───0..1 users (owner)
-   │      ├──* incident_tasks
-   │      ├──* incident_evidence
-   │      ├──* incident_events                (timeline)
-   │      └──* containment_actions            (requested_by ≠ decided_by)
-   └──* assets
-```
+## ER diagrams
+71 tables. Diagrams per domain, generated from the migrated schema: [ERD.md](ERD.md).
 
 ## Migrations
 
@@ -46,8 +30,13 @@ tenants 1───* users *───* roles *───* permissions
 | V9 | `V9__threat_hunting.sql` | `hunts` (HNT-…), `hunt_techniques`, `hunt_runs` (≤ 100-row snapshot), `hunt_alerts`, `hunt_investigations`, `hunt_rules`, `hunt_events` |
 | V10 | `V10__integration_framework.sql` | `integrations` gains connector type, settings, encrypted secrets, hashed ingest token, health and counters (**`CHECK (simulated)`**; categories SIEM/EDR/FIREWALL/IDENTITY/EMAIL/THREAT_INTEL/LOG_SOURCE; existing rows mapped); `integration_health_checks`, `integration_ingest_batches`; permissions `integrations.read`, `integrations.manage` |
 | V11 | `V11__playbooks.sql` | `playbooks` (PBK-…), `playbook_runs` (RUN-…), `playbook_run_steps`, `playbook_step_attempts`; permissions `playbooks.read`, `playbooks.manage`, `playbooks.run` |
+| V12 | `V12__asset_inventory.sql` | `assets` becomes a managed inventory; `asset_links`, `asset_events`, `asset_discovery_runs`, `asset_discovery_results` (simulated only) |
+| V13 | `V13__exposure_management.sql` | `vulnerabilities`, `exposures`, `exposure_events`, `exposure_scans` (simulated only) |
+| V14 | `V14__reports_and_dashboards.sql` | `report_definitions`, `report_runs`, `dashboards` |
+| V15 | `V15__administration.sql` | INVITED users, `password_tokens`, custom roles per tenant (trigger), tenant settings, operator flag, suspension |
+| V16 | `V16__security_hardening.sql` | `users.security_version`, `scheduler_locks`, `rate_limit_buckets` (UNLOGGED), append-only trigger on `audit_logs`, `pg_trgm` and search indexes |
 
-| Seed (local/test only) | Contents |
+| Seed (`local`, `test` and `prod,demo` only) | Contents |
 |---|---|
 | `R__01_demo_tenant.sql` | Demo tenant `enterprise-soc` |
 | `R__02_demo_users.sql` | One synthetic user per role + extra analysts (BCrypt hashes) |
@@ -60,6 +49,10 @@ tenants 1───* users *───* roles *───* permissions
 | `R__09_demo_hunts.sql` | Five hunts (active and concluded) with runs whose snapshots come from the seeded telemetry; links to the Batch 4 investigation and to promoted rules |
 | `R__10_demo_integrations.sql` | Simulated settings for the eight connectors (one in OUTAGE, one TRANSIENT), a threat-intelligence connector, an hour of health history; no secret is seeded |
 | `R__11_demo_playbooks.sql` | Three playbooks (alert-triggered, manual, draft) and three runs: succeeded after a retried transient failure, waiting for approval, failed |
+| `R__12_demo_assets.sql` | Managed attributes for the assets, links to alerts/incidents/investigations, discovery runs |
+| `R__13_demo_exposures.sql` | Synthetic `SYN-` vulnerability catalogue, exposures in every workflow state, a scan |
+| `R__14_demo_reports.sql` | Report definitions (one scheduled) and dashboards |
+| `R__15_demo_administration.sql` | Operator flag, a custom role, an invited user, the second demo organisation (Northwind Labs), audit history |
 
 `R__03` now inserts the connectors in the V10 shape (on existing databases its guard skips it).
 
@@ -81,23 +74,47 @@ tenants 1───* users *───* roles *───* permissions
 token outside the 10-second grace window means it was stolen or replayed, so every active row of that family
 is revoked (`REUSE_DETECTED`). `absolute_expires_at` caps the whole family (30 days) whatever the rotation.
 
-### Role → permission matrix (seeded by V2)
-| Permission | Owner | Manager | Tier 1 | Tier 2 | Hunter | Detection Eng. | TI Analyst | Auditor |
+### Role → permission matrix
+System roles as seeded by V2–V15 (read from a freshly migrated database). Organisations can add custom roles (V15).
+
+| Permission | Owner | Manager | Tier 1 | Tier 2 | Intel | Hunter | Detection | Auditor |
 |---|---|---|---|---|---|---|---|---|
-| dashboard.read | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| alerts.read | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| alerts.assign | ✔ | ✔ | ✔ | ✔ | | | | |
-| alerts.close | ✔ | ✔ | ✔ | ✔ | | | | |
-| incidents.read | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
-| incidents.update | ✔ | ✔ | | ✔ | | | | |
-| incidents.contain | ✔ | ✔ | | ✔ | | | | |
-| investigations.read | ✔ | ✔ | | ✔ | ✔ | | ✔ | ✔ |
-| intel.read | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| playbooks.approve | ✔ | ✔ | | | | | | |
-| detections.deploy | ✔ | | | | | ✔ | | |
-| users.manage | ✔ | ✔ | | | | | | |
-| audit.read | ✔ | ✔ | | | | | | ✔ |
-| containment.approve (V4) | ✔ | ✔ | | | | | | |
+| `alerts.assign` | ✓ | ✓ | ✓ | ✓ |  |  |  |  |
+| `alerts.close` | ✓ | ✓ | ✓ | ✓ |  |  |  |  |
+| `alerts.read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `assets.manage` | ✓ | ✓ |  | ✓ |  |  |  |  |
+| `assets.read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `audit.read` | ✓ | ✓ |  |  |  |  |  | ✓ |
+| `containment.approve` | ✓ | ✓ |  |  |  |  |  |  |
+| `dashboard.read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `detections.deploy` | ✓ |  |  |  |  |  | ✓ |  |
+| `detections.manage` | ✓ |  |  |  |  | ✓ | ✓ |  |
+| `detections.read` | ✓ | ✓ |  | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `exposures.manage` | ✓ | ✓ |  | ✓ |  |  |  |  |
+| `exposures.read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ |
+| `hunts.manage` | ✓ | ✓ |  |  |  | ✓ |  |  |
+| `hunts.read` | ✓ | ✓ |  | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `incidents.contain` | ✓ | ✓ |  | ✓ |  |  |  |  |
+| `incidents.read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ |
+| `incidents.update` | ✓ | ✓ |  | ✓ |  |  |  |  |
+| `integrations.manage` | ✓ | ✓ |  |  |  |  |  |  |
+| `integrations.read` | ✓ | ✓ |  | ✓ |  |  | ✓ | ✓ |
+| `intel.manage` | ✓ | ✓ |  |  | ✓ |  |  |  |
+| `intel.read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `investigations.manage` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |
+| `investigations.read` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  | ✓ |
+| `playbooks.approve` | ✓ | ✓ |  |  |  |  |  |  |
+| `playbooks.manage` | ✓ | ✓ |  |  |  |  |  |  |
+| `playbooks.read` | ✓ | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `playbooks.run` | ✓ | ✓ |  | ✓ |  |  |  |  |
+| `reports.manage` | ✓ | ✓ |  |  |  |  |  |  |
+| `reports.read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `roles.manage` | ✓ | ✓ |  |  |  |  |  |  |
+| `system.read` | ✓ | ✓ |  |  |  |  |  | ✓ |
+| `tenant.manage` | ✓ |  |  |  |  |  |  |  |
+| `tenants.manage` | ✓ |  |  |  |  |  |  |  |
+| `users.manage` | ✓ | ✓ |  |  |  |  |  |  |
+| **Total** | 35 | 31 | 10 | 20 | 12 | 14 | 10 | 14 |
 
 ### Security operations core (V3)
 | Table | Key columns | Constraints / indexes |
@@ -176,7 +193,14 @@ row whose parent belongs to another tenant.
 | `password_tokens` | `purpose` ACTIVATION/RESET, `token_hash` (SHA-256), `expires_at`, `used_at`, `revoked_at` | unique hash; used and revoked exclusive |
 | `roles` (extended) | `tenant_id` (NULL = system role), `version` | system codes unique; custom codes `CUSTOM_…` unique per tenant; trigger on `user_roles` refuses other tenants' roles |
 | `tenants` (extended) | `environment`, `password_min_length` (12–64), `operator`, `suspended_at`, `suspended_reason`, `version` | suspended ⇔ date + reason; the operator tenant is always ACTIVE |
-| `users` (extended) | `status` adds INVITED | |
+| `users` (extended) | `status` adds INVITED; `security_version` (V16) | `security_version >= 0` |
+
+### Security and multi-instance operation (V16)
+| Table | Key columns | Constraints / indexes |
+|---|---|---|
+| `scheduler_locks` | `name` (one row per background job), `locked_until`, `locked_at`, `locked_by`, `last_finished_at`, `last_outcome` | PK name; outcome SUCCEEDED/FAILED |
+| `rate_limit_buckets` | `bucket_key` (scope + SHA-256 prefix), `window_start`, `hits` | UNLOGGED; PK key; purged after an hour |
+| `audit_logs` (trigger) | | UPDATE, DELETE and TRUNCATE refused; only clearing `actor_user_id` is allowed |
 
 ## Dashboard metric definitions
 | Metric | Definition (tenant-scoped, UTC) |

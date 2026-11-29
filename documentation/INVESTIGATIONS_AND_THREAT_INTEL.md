@@ -142,8 +142,8 @@ linked and unlinked, observable added/removed/promoted, relationship added/remov
 ## 8. Not in scope (scheduled)
 | Item | Plan |
 |---|---|
-| Enrichment is SIMULATED; no external feeds (STIX/TAXII, commercial reputation) | Phase 11 (Integrations) |
-| Automatic indicator expiry job (expiry is shown, status changes are manual) | Phase 10 (Automation) |
-| Matching indicators against alert fields other than IPs (alerts have no domain/URL/hash fields yet) | With richer alert payloads (Phase 11) |
-| Evidence stores references, not uploads | Object storage (Phase 15) |
+| Enrichment is SIMULATED; no external feeds (STIX/TAXII, commercial reputation) | Open (needs approval and feeds) |
+| Automatic indicator expiry job (expiry is shown, status changes are manual) | Open |
+| Matching indicators against alert fields other than IPs (alerts have no domain/URL/hash fields yet) | Open |
+| Evidence stores references, not uploads | Open (needs object storage) |
 | Graph layout is a simple circle (fine at investigation scale) | Revisit if investigations grow beyond ~40 observables |

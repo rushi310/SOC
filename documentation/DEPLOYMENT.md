@@ -1,7 +1,7 @@
 # CyberSOC Enterprise: Deployment and Operations
 
-> Status: Batch 8 (Phase 15). Everything here is a tested foundation. Nothing has been deployed to a cloud account:
-> the Kubernetes and Terraform code is validated (`kubeconform`, `terraform validate`), not applied.
+> Status: final (Batch 9). **Verified by running:** the Docker stack on one host, with both profiles. **Validated only:**
+> Kubernetes (`kubeconform`) and Terraform (`terraform validate`), never applied. **Never run:** the GitHub workflows.
 > External integrations stay SIMULATED in every environment.
 
 ## 1. Environments and profiles
@@ -98,7 +98,7 @@ infrastructure/kubernetes/
   namespaces enforce the `restricted` Pod Security Standard.
 * Probes: startup and liveness `/livez`, readiness `/readyz` (includes the database). `preStop` waits 10 s so the
   ingress drains the pod before Spring's graceful shutdown.
-* Several API replicas are safe: Flyway takes a migration lock, sign-in/password/ingest rate limits are counted in
+* Several API replicas are designed to be safe (tested with simulated replicas in integration tests, not on a cluster): Flyway takes a migration lock, sign-in/password/ingest rate limits are counted in
   PostgreSQL, each background job runs under a lease in `scheduler_locks`, and access-token revocation is checked
   against `users.security_version` (≤ 5 s across replicas, immediate on the replica that made the change).
 * NetworkPolicy: default deny; ingress controller → web/api, web → api, monitoring → api:8081, api → PostgreSQL
@@ -130,6 +130,9 @@ GRANT CREATE ON SCHEMA public TO cybersoc_app;   -- Flyway creates and owns the 
 15 minutes (access-token lifetime), remove `JWT_SECRET_PREVIOUS`, roll out again. Nobody is signed out.
 
 ## 8. CI/CD (GitHub Actions)
+
+> Not run yet. On the first push, expect the `npm audit` step and the Trivy image scans to fail
+> ([TESTING.md](TESTING.md#scans-run-locally-batch-9)); the later jobs depend on them.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|

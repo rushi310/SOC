@@ -1,6 +1,6 @@
 # CyberSOC Enterprise: Security Design
 
-> Status: Batch 8 (security review and hardening, Phase 14). The review's findings are in §8; open items at the end.
+> Status: final (Batch 9). RBAC: §3. Tenant isolation: §3.1. Known limitations: §7. Review findings: §8.
 
 ## 1. Threat model in one table
 
@@ -68,7 +68,7 @@ seconds ago and gets a plain 401 without burning the family; the browser cookie 
 HttpOnly cookie restores the session silently, or the app starts signed out.
 
 ## 3. Authorization model
-- **Roles** (8) bundle **permissions** (25: V2's 13 plus `containment.approve`, `investigations.manage`, `intel.manage`, `hunts.read`, `hunts.manage`, `detections.read`, `detections.manage`, `integrations.read`, `integrations.manage`, `playbooks.read`, `playbooks.manage`, `playbooks.run`, and from Batch 7 `assets.read`, `assets.manage`, `exposures.read`, `exposures.manage`, `reports.read`, `reports.manage`, `roles.manage`, `tenant.manage`, `tenants.manage`, `system.read`: 35 in total); users get permissions only through roles. Organisations can add custom roles (`CUSTOM_…`) of their own; a trigger refuses assigning another tenant's role. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix-seeded-by-v2).
+- **Roles** (8 system roles) bundle **permissions** (35); users get permissions only through roles. Organisations can add custom roles (`CUSTOM_…`) of their own; a trigger refuses assigning another tenant's role. Matrix: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix).
 - Permissions travel in the JWT `perms` claim, so authorization needs no role lookup per request. Since Batch 8
   each token also carries the user's security version (`sv`); `SessionGuard` compares it, the user's status and the
   tenant's status with the database (cached per user for 5 s, dropped on commit by the replica that made a change).
@@ -78,6 +78,21 @@ HttpOnly cookie restores the session silently, or the app starts signed out.
   writes an `AUTHZ_ACCESS_DENIED` audit row.
 - Frontend: `AuthGuard` (signed in?), `PermissionGuard` (route `data.permissions`), `*appHasPermission` (hide controls).
   These only shape the UI; the API makes the decision.
+
+The full role × permission matrix is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#role--permission-matrix); the permission
+each endpoint needs is in [API_REFERENCE.md](API_REFERENCE.md).
+
+### 3.1 Tenant isolation
+| Layer | Control |
+|---|---|
+| Identity | The tenant id comes only from the verified token (`tid`), never from a path, query or body. `SessionGuard` refuses a token whose user does not belong to its tenant |
+| Queries | Every business query binds `tenant_id`; another tenant's record answers 404, never 403, so ids cannot be probed |
+| Database | Composite `(tenant_id, id)` foreign keys refuse rows that link two tenants; a trigger refuses assigning another tenant's custom role |
+| Administration | Only the operator organisation manages organisations, and it sees tenant metadata, never business data. Suspension ends access on the next request |
+| Tests | `TenantIsolationIT` (16 endpoints) and isolation cases in each feature's integration tests |
+
+**Not used:** PostgreSQL row-level security. Isolation depends on every query carrying its tenant predicate, plus the
+foreign keys; a forgotten predicate in a new read query would not be stopped by the database.
 
 ## 4. Audit log
 Append-only `audit_logs` rows for alert operations (`ALERT_ASSIGNED`, `ALERT_REASSIGNED`, `ALERT_STATUS_CHANGED`,
@@ -104,7 +119,7 @@ a denied request is kept in `details.path`. Each row carries tenant, actor, IP, 
 | Connector secrets key | Optional `CONNECTOR_SECRET_KEY` env var (≥ 32 chars); without it secrets cannot be stored | Dedicated test-only key in `src/test/resources` | `CONNECTOR_SECRET_KEY` env var / secret store |
 | Integration ingest tokens | Created in the UI, shown once; only the SHA-256 is stored | Generated per test | Same |
 | JWT signing key | `JWT_SECRET` environment variable, ≥ 32 random bytes | Dedicated test-only key in `src/test/resources` (never packaged in the jar) | `JWT_SECRET` env var / secret store |
-| Demo user password | `DEMO_USER_PASSWORD` in `.env`; the seed stores only `crypt(…, gen_salt('bf', 12))` | Random per run (`${random.uuid}`) | Not applicable: seeds are never loaded |
+| Demo user password | `DEMO_USER_PASSWORD` in `.env`; the seed stores only `crypt(…, gen_salt('bf', 12))` | Random per run (`${random.uuid}`) | `prod`: not applicable. `prod,demo`: `DEMO_USER_PASSWORD` env var |
 | Test fixture passwords | n/a | Generated per run (`AbstractIntegrationTest.PASSWORD`, login spec) | n/a |
 
 `.env.example` holds placeholders only. Both `.env` paths are in `.gitignore`. Before each commit the working tree
@@ -128,7 +143,7 @@ triggers fire after commit within an hourly limit per playbook.
   as SHA-256, single use, 72 h / 24 h, superseding earlier links, never logged or audited. The link carries the token in
   the URL fragment, so it never reaches a server or a Referer header, and the page removes it from the address bar.
   Inspection and use are rate limited per IP with one generic error. Setting a password revokes every session.
-- **Password policy**: the tenant's minimum length (12–64), at most 128 characters, at least four distinct characters,
+- **Password policy**: the tenant's minimum length (12–64), at most 64 characters and 72 bytes, at least four distinct characters,
   never the e-mail name. Changing your own password requires the current one and signs out your other sessions.
 - **No privilege escalation**: administrators grant only permissions they hold (roles and custom roles), manage only
   users whose permissions they all hold, cannot remove their own user administration or disable themselves, and cannot
@@ -141,18 +156,23 @@ triggers fire after commit within an hourly limit per playbook.
 ## 6. Simulated components
 | Component | Why simulated | Replaced in |
 |---|---|---|
-| **Every connector** (catalog of `SIM_*` types; `integrations.simulated`, enforced by a CHECK; URLs restricted to reserved test hosts) and the `SimulatedConnectorRuntime` that feeds the ingestion pipeline (local profile only; replaces the Batch 2/5 generators) | Real connectors need the platform owner's approval | After approval |
+| **Every connector** (catalog of `SIM_*` types; `integrations.simulated`, enforced by a CHECK; URLs restricted to reserved test hosts) and the `SimulatedConnectorRuntime` that feeds the ingestion pipeline (`local` and `prod,demo` only; replaces the Batch 2/5 generators) | Real connectors need the platform owner's approval | After approval |
 | Playbook **connector actions and notifications** (results start with "SIMULATED"; attempts stored with `simulated = true`) | Same; the workflow (approvals, retries, history) is real | After approval |
-| Containment **execution** (`containment_actions.simulated = true`; result text starts with "SIMULATED") | No EDR/firewall/IdP connector yet; the approval workflow itself is real | Phase 11 |
-| Indicator **enrichment** (providers `SIM-*`; results stored with `simulated = true`, summaries start with "SIMULATED") | No authorised external intelligence feeds yet; scoring and history are real | Phase 11 |
-| **Telemetry** (ingested from simulated connectors, seed `R__07`; `telemetry_events.simulated`, enforced by a CHECK) | No authorised log sources yet; the query language, hunts, rules and engine are real | Phase 11 |
+| Containment **execution** (`containment_actions.simulated = true`; result text starts with "SIMULATED") | No EDR/firewall/IdP connector; the approval workflow itself is real | After approval |
+| Indicator **enrichment** (providers `SIM-*`; results stored with `simulated = true`, summaries start with "SIMULATED") | No authorised external intelligence feeds; scoring and history are real | After approval |
+| **Telemetry** (ingested from simulated connectors, seed `R__07`; `telemetry_events.simulated`, enforced by a CHECK) | No authorised log sources; the query language, hunts, rules and engine are real | After approval |
 | Asset **discovery** and vulnerability **scans** (`simulated` columns enforced by CHECKs; private ranges only; deterministic results) and the synthetic `SYN-` catalogue | No authorised scanners or feeds; inventory, workflow and risk scoring are real | After approval |
 | Delivery of password links and scheduled reports (handed over or stored; nothing is e-mailed) | No e-mail provider | After a provider is chosen |
-| Demo users and data (`db/seed`, `@cybersoc.example`, `@northwind.example`) | Synthetic demo data, never loaded in `prod` | n/a |
+| Demo users and data (`db/seed`, `@cybersoc.example`, `@northwind.example`) | Synthetic demo data; loaded in `local`, `test` and `prod,demo`, never in plain `prod` | n/a |
 
 ## 7. Open items
 | Item | Why open | Plan |
 |---|---|---|
+| Angular 14 is out of support: `npm audit --omit=dev` reports 4 high and 6 moderate advisories (2026-11-29). Several concern features this app does not use (SSR transfer cache, hydration, i18n), others (template sanitisation, XSRF token handling) have not been ruled out | The fix is a major upgrade (`npm audit` proposes Angular 22) | Upgrade Angular stepwise; until then the `npm audit` step makes CI's frontend job fail |
+| Container images carry known OS-package vulnerabilities: web 3 critical / 37 high, API 7 critical / 76 high (Trivy, fix available). Java dependencies have not been scanned | Base images are pinned to old tags | Move to current base images, rebuild, rescan (TESTING.md) |
+| CodeQL, dependency review and ZAP have never run; no external penetration test | Workflows need a push | Run and triage |
+| Append-only audit is enforced by a trigger; the application role owns the tables, so someone with its credentials could drop the trigger | One database role | Separate owner and runtime roles; ship audit rows to external storage |
+| Tenant isolation without row-level security (§3.1) | Application-level predicates and foreign keys only | Add RLS as defence in depth |
 | MFA (TOTP / WebAuthn) | Not built yet; sign-in is password + lockout + rate limits | Before real production use |
 | Self-service "forgot password" by e-mail | No e-mail provider (admin-issued links and invitations exist) | After a provider is chosen |
 | Google Fonts loaded from Google (CSP allows `fonts.googleapis.com` / `fonts.gstatic.com`) | Fonts are not self-hosted | Self-host Inter and Material Icons, then tighten the CSP |
@@ -165,7 +185,7 @@ triggers fire after commit within an hourly limit per playbook.
 
 Scope: authentication, sessions, authorization, tenant isolation, API validation, audit logging, configuration and
 the deployment path. Method: code review of every security-relevant class and configuration, an endpoint sweep test
-over all ~200 mapped routes, targeted ITs, and black-box checks against the production-like container stack.
+over every mapped route (255 operations on 195 paths), targeted ITs, and black-box checks against the production-like container stack.
 
 | # | Finding | Severity | Fix |
 |---|---|---|---|

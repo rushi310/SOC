@@ -1,6 +1,7 @@
 # CyberSOC Enterprise: API Specification (v1)
 
-Base path `/api/v1`. JSON. Live OpenAPI docs: `http://localhost:8080/swagger-ui.html` (local profile).
+Base path `/api/v1`. JSON. Every endpoint with its permission: [API_REFERENCE.md](API_REFERENCE.md). Machine-readable: [api/openapi.json](api/openapi.json).
+Live OpenAPI docs: `http://localhost:8080/swagger-ui.html` (local profile).
 
 ## Conventions
 - **Auth:** `Authorization: Bearer <access JWT>` on every protected endpoint.
@@ -8,15 +9,16 @@ Base path `/api/v1`. JSON. Live OpenAPI docs: `http://localhost:8080/swagger-ui.
 - **Errors:** RFC 7807 `application/problem+json` with `code`, `traceId` and optional `errors[]`.
 - **Trace:** every response carries `X-Request-Id`.
 
-| Status | `code` values |
+| Status | `code` values (main ones; each feature document lists its own) |
 |---|---|
-| 400 | `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `INVALID_SORT`, `INVALID_FILTER`, `DISPOSITION_REQUIRED`, `RESOLUTION_REQUIRED` |
-| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN` |
-| 403 | `FORBIDDEN` (missing permission), `CSRF_REJECTED`, `SELF_APPROVAL_FORBIDDEN` |
-| 404 | `RESOURCE_NOT_FOUND`, `HTTP_404` |
-| 409 | `INVALID_TRANSITION`, `CONCURRENT_MODIFICATION`, `ALERT_ALREADY_LINKED`, `INCIDENT_CLOSE_BLOCKED`, `CONTAINMENT_NOT_APPROVED` |
-| 422 | `INVALID_ASSIGNEE` |
-| 429 | `RATE_LIMITED` |
+| 400 | `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `INVALID_SORT`, `INVALID_FILTER`, `DISPOSITION_REQUIRED`, `RESOLUTION_REQUIRED`, `INVALID_CONFIGURATION`, `REAL_ENDPOINT_NOT_ALLOWED`, `INVALID_PLAYBOOK`, `INVALID_SCHEDULE`, `INVALID_ACCEPTANCE`, `INVALID_SCOPE`, `INVALID_TOKEN` (password links), `INVALID_PASSWORD`, `WEAK_PASSWORD` |
+| 401 | `UNAUTHENTICATED` (also revoked access), `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`, `INVALID_INGEST_TOKEN` |
+| 403 | `FORBIDDEN`, `CSRF_REJECTED`, `SELF_APPROVAL_FORBIDDEN`, `PRIVILEGE_ESCALATION` |
+| 404 | `RESOURCE_NOT_FOUND` (also other tenants' records), `TARGET_NOT_FOUND`, `HTTP_404` |
+| 409 | `CONCURRENT_MODIFICATION`, `INVALID_TRANSITION`, `ALREADY_LINKED`, `INCIDENT_CLOSE_BLOCKED`, `CONTAINMENT_NOT_APPROVED`, `INTEGRATION_DISABLED`, `TEST_REQUIRED`, `SELF_APPROVAL`, `SELF_LOCKOUT`, `LAST_OWNER`, `ROLE_IN_USE`, `SYSTEM_ROLE`, `OPERATOR_TENANT`, `*_TAKEN`, `*_EXISTS` |
+| 413 | `PAYLOAD_TOO_LARGE` |
+| 422 | `INVALID_ASSIGNEE`, `INVALID_ASSET`, `INVALID_OWNER`, `INVALID_ROLE` |
+| 429 | `RATE_LIMITED` (sign-in, password links, ingestion) |
 | 500 | `INTERNAL_ERROR` |
 
 ## Authentication: `/api/v1/auth`
@@ -51,7 +53,7 @@ plus `Set-Cookie: cs_refresh=<opaque>; Path=/api/v1/auth; HttpOnly; Secure; Same
 - 5 consecutive failures lock the account for 15 minutes. More than 10 login attempts per minute from one IP → `429 RATE_LIMITED`.
 - Refresh with a missing, expired or revoked cookie → `401 INVALID_REFRESH_TOKEN` and the cookie is cleared.
 
-**Access token claims:** `iss=cybersoc-api`, `sub`=user id, `tid`=tenant id, `email`, `name`, `roles[]`, `perms[]`, `iat`, `exp` (15 min).
+**Access token claims:** `iss=cybersoc-api`, `sub`=user id, `tid`=tenant id, `email`, `name`, `roles[]`, `perms[]`, `sv` (security version), `iat`, `exp` (15 min).
 HS256, signed with `JWT_SECRET` (≥ 32 bytes, environment only in prod).
 
 ## Audit: `/api/v1/audit-logs`
@@ -155,4 +157,6 @@ Full contracts, workflows, risk formula, report catalogue and the permission mat
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/system/info` | none | API name, version, environment |
-| GET | `/actuator/health`, `/actuator/health/{liveness,readiness}`, `/actuator/info` | none | Probes |
+| GET | `/livez`, `/readyz` (no `/api/v1` prefix) | none | Probes on the main port |
+| GET | `/actuator/health`, `/actuator/info` | none | Port 8081 in `prod` |
+| GET | `/actuator/prometheus` | token on the main port; open on the internal management port | Metrics |

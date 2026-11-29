@@ -157,7 +157,7 @@ prefixed with an apostrophe (formula injection), except negative numbers. Downlo
 - Invite creates an **INVITED** user (cannot sign in) and returns a one-time **activation link**.
 - An administrator can also issue a **reset link**, rename users, replace their roles, disable them (all sessions
   revoked), enable them, unlock them after failed sign-ins, and sign them out everywhere.
-- Role changes reach the user's token at its next refresh (at most 15 minutes).
+- Role changes take effect on the user's next request (Batch 8: security version, see SECURITY.md §3).
 
 **Password links** (`password_tokens`):
 
@@ -272,7 +272,7 @@ and `INVALID_TRANSITION`.
 |---|---|
 | Real discovery, vulnerability scanners and feeds (CVE/NVD, CISA KEV) | Need an explicit decision and authorised feeds; the simulated contracts are the extension points |
 | E-mail delivery of password links, scheduled reports and self-service "forgot password" | Needs an e-mail provider; links are handed over by an administrator |
-| PDF exports, charts beyond bars | Phase 16 (portfolio) |
+| PDF exports, charts beyond bars | Not built |
 | Immediate effect of role changes | Done in Batch 8 (security version in the token, checked per request) |
 | Login rate limiter and report scheduler across several API instances | Done in Batch 8 (shared counters and job leases in PostgreSQL) |
 | Prod initial bundle 728 kB (> 500 kB budget) | Done in Batch 8 (482 kB) |

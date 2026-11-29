@@ -104,7 +104,7 @@ Backtest numbers are shown as a noise estimate and are not part of the gate.
 - **Suppression:** a group that already alerted within the window is skipped.
 - **Flood guard:** at most 25 alerts per rule per run.
 - **Isolation:** each rule runs in its own transaction, so one failing rule does not block the others.
-- **Scaling:** the engine runs on one instance; several instances need a lock (Phase 15).
+- **Scaling:** with several API instances a lease lets one of them run the engine per interval (`JobLocks`, Batch 8).
 
 **Coverage:**
 - A technique is **covered** when an ACTIVE rule maps to it or to one of its sub-techniques.
@@ -194,5 +194,6 @@ workspace: Results (runs, snapshots, raise alert), Findings (alerts, investigati
 | Real telemetry sources and log ingestion | Phase 11 (Integrations) |
 | Sigma/YARA import or export, regex operators, joins across event types | Later iteration of Phase 9 |
 | Scheduled (recurring) hunts and hunt notebooks | Later iteration of Phase 8 |
-| Engine lock for several API instances; partitioning and retention of telemetry | Phase 15 |
+| Engine lock for several API instances | Done in Batch 8 |
+| Partitioning of telemetry; retention beyond the simulator's purge | Open |
 | Alert page showing the rule or hunt that raised it (today in the alert description) | Phase 12 UI pass |

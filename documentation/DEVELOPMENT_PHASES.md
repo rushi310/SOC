@@ -12,8 +12,8 @@ updated docs, a completion report and a stop for review.
 | 5 | 8 + 9 | Threat Hunting (saved hunts, runs with snapshots, findings → alerts/investigations/rules, dashboard); Detection Engineering (versioned rules, tests and backtests, deploy gate, engine, ATT&CK coverage) | ✅ Approved, committed |
 | 6 | 10 + 11 | Automation & Playbooks (steps, approvals, retries, history, alert triggers); Integrations (simulated connector framework, secrets, health, ingestion; replaces the generators) | ✅ Approved, committed |
 | 7 | 12 + 13 | Asset inventory, discovery (simulated), exposure and risk; Reports, schedules, exports, dashboards; user, role, tenant and system administration, password links, audit UI | ✅ Approved, committed |
-| 8 | 14 + 15 | Security review and hardening (immediate revocation, multi-instance jobs and rate limits, proxy trust, headers, limits), bundle size, E2E/performance/security tests; Docker images, production compose, CI/CD, Kubernetes, Terraform/AWS, monitoring | ✅ Done (awaiting review) |
-| 9 | 16 | Documentation & portfolio | |
+| 8 | 14 + 15 | Security review and hardening (immediate revocation, multi-instance jobs and rate limits, proxy trust, headers, limits), bundle size, E2E/performance/security tests; Docker images, production compose, CI/CD, Kubernetes, Terraform/AWS, monitoring | ✅ Approved, committed |
+| 9 | 16 | Documentation verified against the code, diagrams, ERD, API reference, guides, screenshots, portfolio; fix of three jobs that never ran | ✅ Done (awaiting review) |
 
 ## Phase 1: what was delivered
 
@@ -126,6 +126,30 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 
 ---
 
+## Batch 9: Phase 16 (Final documentation and portfolio)
+
+### Delivered
+| Area | What |
+|---|---|
+| README | Rewritten: status and limits first, features, screenshots, architecture, demo, tests, documentation index |
+| Diagrams | Mermaid system, module and request diagrams; ERD of all 71 tables generated from the migrated schema; every diagram rendered |
+| API | [API_REFERENCE.md](API_REFERENCE.md) (255 operations with permissions) and [openapi.json](api/openapi.json), generated from the running API |
+| Guides | [Installation](guides/INSTALLATION.md), [local development](guides/LOCAL_DEVELOPMENT.md), [Docker](guides/DOCKER.md); DEPLOYMENT revised |
+| Portfolio | [Case study](portfolio/CASE_STUDY.md), [summary](portfolio/PROJECT_SUMMARY.md), [resume bullets](portfolio/RESUME_BULLETS.md) |
+| Accuracy review | Scripted checks of links, tables, identifiers, 272 documented endpoints and configuration keys; RBAC matrix, migrations, error codes and boundary claims corrected |
+
+### Found and fixed
+| Problem | Fix |
+|---|---|
+| Since Batch 8, exposure maintenance, the simulated-telemetry purge and the rate-limit purge never ran (lease minimum above its maximum), so asset risk stayed 0 | Durations corrected, `JobLocks` tolerates the mistake, regression tests run the real job |
+| `cybersoc.simulator.interval` was not read by any code (the simulator ran every 15 s, not 20 s) | `interval-ms: 20000` |
+| System page tiles overflowed; two E2E checks were timing-dependent | Style; targeted wait and rate-limit retry |
+
+### Verification
+1. Follow the [Docker guide](guides/DOCKER.md) and the five-minute demo in the README.
+2. **Administration → System:** Exposure maintenance shows a last run shortly after start; **Assets** shows risk above 0.
+3. Read [TESTING.md → scans](TESTING.md#scans-run-locally-batch-9) and [SECURITY.md §7](SECURITY.md#7-open-items) for what is **not** passing.
+
 ## Batch 8: Phase 14 (Testing & Security Hardening) + Phase 15 (DevOps & Deployment)
 
 Security review and its findings: [SECURITY.md §8](SECURITY.md#8-batch-8-security-review). Deployment, configuration,
@@ -135,7 +159,7 @@ CI/CD and runbook: [DEPLOYMENT.md](DEPLOYMENT.md). Tests: [TESTING.md](TESTING.m
 | Area | What |
 |---|---|
 | Sessions | Security version in every access token: role and role-permission changes, disable, password change/reset, logout, sign-out everywhere, refresh-token theft and tenant suspension end access on the next request |
-| Multi-instance | Job leases for all seven background jobs; sign-in, password-link and ingest rate limits shared in PostgreSQL; last run per job on the System page |
+| Multi-instance | Job leases for all eight background jobs (three of them never ran until the Batch 9 fix, see below); sign-in, password-link and ingest rate limits shared in PostgreSQL; last run per job on the System page |
 | Hardening | Trusted-proxy-only `X-Forwarded-For` (was spoofable in prod), request body limits, BCrypt 72-byte rule, append-only audit trigger, API CSP / Permissions-Policy / COOP / CORP / HSTS, metrics on a management port, JWT key rotation, first-owner bootstrap for `prod` |
 | Performance | Trigram and IP-prefix indexes so queue searches can use indexes for every OR branch; initial bundle 729 → 482 kB (transfer 168 → 120 kB) |
 | Tests | Endpoint security sweep, hardening ITs, rotation unit tests, browser E2E suite (28 checks), k6 performance smoke |
@@ -348,7 +372,7 @@ The incident module changes alerts only through that service, never through the 
 | Item | Plan |
 |---|---|
 | Containment execution is SIMULATED (no EDR/firewall/IdP connector) | Phase 11 (Integrations) |
-| Evidence stores references and indicators, not binary file uploads | With object storage (Phase 15) |
+| Evidence stores references and indicators, not binary file uploads | Open (needs object storage) |
 | No bulk actions on the alert queue (bulk assign/close) | Later iteration of Phase 4 if needed |
-| Alert/incident lists use `ILIKE` search (fine at demo scale); full-text/trigram indexes not added yet | Phase 14 (performance) |
+| Alert/incident lists use `ILIKE` search (fine at demo scale); full-text/trigram indexes not added yet | Trigram indexes added in Batch 8 |
 | Commit `06cc80c` (Batch 2) seeds demo users with the literal password `${demo_password}` on a **new** database: Flyway does not substitute placeholders inside PostgreSQL dollar quotes. Fixed in Batch 3 (`R__02` uses a plain literal) and guarded by `AuthenticationIT` | Fixed; existing databases were never affected |

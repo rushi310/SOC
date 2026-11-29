@@ -192,5 +192,6 @@ All paths are under `/api/v1`. Error codes:
 | Real connectors (vendor APIs, syslog/agent collectors, external TI feeds) | Only after the platform owner approves; needs a migration dropping the `simulated` checks |
 | Containment actions of incidents executed through EDR/firewall connectors (still SIMULATED in the incident module) | Later iteration |
 | Scheduled/recurring playbooks, branching (conditions) and parallel steps | Later iteration of Phase 10 |
-| Ingest rate limiting per token; key rotation for `CONNECTOR_SECRET_KEY` | Phase 15 |
-| Scheduler locks for several API instances (engine, retries, connector runtime) | Phase 15 |
+| Ingest rate limiting per token | Done in Batch 8 |
+| Key rotation for `CONNECTOR_SECRET_KEY` | Open (SECURITY.md §7) |
+| Scheduler locks for several API instances (engine, retries, connector runtime) | Done in Batch 8 (`JobLocks`) |
