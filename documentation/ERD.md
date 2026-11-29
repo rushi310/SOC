@@ -1,6 +1,6 @@
 # CyberSOC Enterprise: Entity-relationship diagrams
 
-> Generated from the live schema after all Flyway migrations (V1–V16): 71 tables. Column details, constraints and
+> Generated from the live schema after all Flyway migrations (V1–V17): 73 tables. Column details, constraints and
 > indexes: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md). Each diagram shows keys and the columns that drive behaviour.
 
 **Conventions for every diagram**
@@ -605,6 +605,30 @@ erDiagram
         uuid owner_id FK
         bigint version
     }
+    outbox_events {
+        uuid id PK
+        bigint seq
+        uuid tenant_id FK
+        varchar event_type
+        integer event_version
+        uuid aggregate_id
+        varchar dedupe_key
+        varchar correlation_id
+        jsonb payload
+        timestamptz occurred_at
+        timestamptz created_at
+    }
+    outbox_deliveries {
+        uuid event_id PK
+        varchar consumer PK
+        varchar status
+        integer attempts
+        timestamptz next_attempt_at
+        uuid claim_token
+        varchar last_error
+        timestamptz completed_at
+    }
+    outbox_events ||--o{ outbox_deliveries : "event_id"
     rate_limit_buckets {
         varchar bucket_key
         integer hits

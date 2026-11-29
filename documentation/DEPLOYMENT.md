@@ -38,6 +38,11 @@ variable (`RequiredConfigurationCheck`).
 | `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` | no | Regex of proxies allowed to set `X-Forwarded-For` (default: private, loopback, link-local) |
 | `CYBERSOC_SECURITY_REFRESH_TOKEN_COOKIE_SECURE` | no (true) | `false` only for plain-HTTP tests on localhost |
 | `DB_POOL_SIZE` | no (10) | Hikari pool size per replica |
+| `CYBERSOC_OUTBOX_PUBLISH_ENABLED`, `CYBERSOC_OUTBOX_DISPATCH_ENABLED` | no (false) | Transactional outbox; switch-on and switch-off order in [OUTBOX.md](OUTBOX.md) |
+
+**Upgrade to V17 and rollback:** back up first. V17 only adds two tables. An image older than Phase 18 started with the
+`demo` or `local` profile refuses a V17 database unless `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=*:missing,*:future` is set
+(verified on a disposable database); images from Phase 18 on include this setting.
 
 Tuning without a code change (all optional): `CYBERSOC_SECURITY_SESSION_CHECK_TTL` (5s),
 `CYBERSOC_SECURITY_LOGIN_RATE_LIMIT_PER_MINUTE` (10), `CYBERSOC_INTEGRATIONS_INGEST_RATE_LIMIT_PER_MINUTE` (120),

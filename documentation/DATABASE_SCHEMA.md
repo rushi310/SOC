@@ -13,7 +13,7 @@ Synthetic demo data lives in `db/seed` and is applied only in the `local` and `t
 - Human-friendly references (`ALT-000123`, `INC-000045`) come from a sequence via a generated column.
 
 ## ER diagrams
-71 tables. Diagrams per domain, generated from the migrated schema: [ERD.md](ERD.md).
+73 tables. Diagrams per domain, generated from the migrated schema: [ERD.md](ERD.md).
 
 ## Migrations
 
@@ -35,6 +35,7 @@ Synthetic demo data lives in `db/seed` and is applied only in the `local` and `t
 | V14 | `V14__reports_and_dashboards.sql` | `report_definitions`, `report_runs`, `dashboards` |
 | V15 | `V15__administration.sql` | INVITED users, `password_tokens`, custom roles per tenant (trigger), tenant settings, operator flag, suspension |
 | V16 | `V16__security_hardening.sql` | `users.security_version`, `scheduler_locks`, `rate_limit_buckets` (UNLOGGED), append-only trigger on `audit_logs`, `pg_trgm` and search indexes |
+| V17 | `V17__transactional_outbox.sql` | `outbox_events`, `outbox_deliveries` ([OUTBOX.md](OUTBOX.md)); additive, nothing else changes |
 
 | Seed (`local`, `test` and `prod,demo` only) | Contents |
 |---|---|

@@ -4,8 +4,8 @@ Pick three to five. Each is backed by code in this repository. Say "portfolio pr
 integrations, synthetic data, no cloud deployment.
 
 ## Full-stack
-- Built a multi-tenant security operations platform (Angular 14, Spring Boot 3.5 / Java 21, PostgreSQL 16) with 255 API
-  operations, 71 tables and 15 lazy-loaded feature modules, covering alerts, incidents, hunting, detection and reporting.
+- Built a multi-tenant security operations platform (Angular 14, Spring Boot 4.1 / Java 21, PostgreSQL 16) with 255 API
+  operations, 73 tables and 15 lazy-loaded feature modules, covering alerts, incidents, hunting, detection and reporting.
 - Cut the initial Angular bundle by 34% (729 to 482 kB) by removing Angular Material from the application shell, and
   enforced the result with a build budget.
 
@@ -20,7 +20,7 @@ integrations, synthetic data, no cloud deployment.
 - Coordinated background jobs and rate limits across API replicas with PostgreSQL leases and shared counters.
 
 ## Testing
-- Wrote 229 unit and 202 integration tests (Testcontainers, PostgreSQL 16), 228 Angular specs and a 28-check browser
+- Wrote 237 unit and 221 integration tests (Testcontainers, PostgreSQL 16), 228 Angular specs and a 28-check browser
   end-to-end suite against a containerised stack.
 
 ## DevOps

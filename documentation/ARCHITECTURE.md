@@ -8,9 +8,9 @@
 ```mermaid
 flowchart LR
     user["Analyst browser<br/>Angular 14 SPA"] -->|"HTTPS"| web["Nginx: cybersoc-web<br/>static files, CSP, /api proxy"]
-    web -->|"/api/v1 JSON + JWT"| api["cybersoc-api<br/>Spring Boot 3.5, Java 21<br/>modular monolith, 1..N replicas"]
+    web -->|"/api/v1 JSON + JWT"| api["cybersoc-api<br/>Spring Boot 4.1, Java 21<br/>modular monolith, 1..N replicas"]
     push["Push connector (simulated)"] -->|"X-Ingest-Token"| web
-    api -->|"JDBC"| db[("PostgreSQL 16<br/>Flyway V1-V16, 71 tables")]
+    api -->|"JDBC"| db[("PostgreSQL 16<br/>Flyway V1-V17, 73 tables")]
     subgraph inside["Inside the API"]
         jobs["Background jobs under leases:<br/>detection, playbooks, reports, exposure, health"]
         sim["SIMULATED connectors, scanners, enrichment"]

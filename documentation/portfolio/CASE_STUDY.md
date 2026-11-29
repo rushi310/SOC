@@ -46,7 +46,7 @@ Lesson: test the job, not only the lock around it.
 |---|---|---|
 | Initial bundle | 729 → 482 kB (168 → 120 kB compressed) | Production build |
 | Read latency | p95 33 ms, 0 of 5,653 requests failed | 20 virtual users, one laptop, synthetic data |
-| Automated tests | 229 unit, 202 integration, 228 specs, 28 E2E checks | All passing locally |
+| Automated tests | 237 unit, 221 integration, 228 specs, 28 E2E checks | All passing locally |
 | Endpoint protection | 0 unprotected of 255 operations | Automated sweep for authentication; permission sweep on GETs |
 
 ## What I would do next

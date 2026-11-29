@@ -3,7 +3,7 @@
 A multi-tenant SOC platform: alert triage, incident response, investigations, threat intelligence, hunting, detection
 engineering, playbooks, asset exposure, reporting and administration.
 
-**Angular 14** · **Spring Boot 3.5 / Java 21** modular monolith · **PostgreSQL 16** · Docker
+**Angular 14** · **Spring Boot 4.1 / Java 21** modular monolith · **PostgreSQL 16** · Docker
 
 > **Status and honesty note.** This is a portfolio project. All data is synthetic, and every connector, scanner, feed and
 > containment action is **SIMULATED** (enforced by database constraints). It runs locally and as a production-like Docker
@@ -50,7 +50,7 @@ flowchart LR
   permissions across 8 system roles plus custom roles, append-only audit log. [SECURITY.md](documentation/SECURITY.md)
 - **Tenant isolation:** tenant only from the verified token, predicates in every query, composite foreign keys.
 - **Multi-instance:** shared rate limits and job leases in PostgreSQL.
-- **Size:** 255 API operations, 71 tables, 16 migrations, 15 lazy-loaded Angular features.
+- **Size:** 255 API operations, 73 tables, 17 migrations, 15 lazy-loaded Angular features.
 
 More: [ARCHITECTURE.md](documentation/ARCHITECTURE.md) · [ERD.md](documentation/ERD.md) · [API_REFERENCE.md](documentation/API_REFERENCE.md)
 
@@ -94,7 +94,7 @@ Open http://localhost:8088 and sign in with the `DEMO_USER_PASSWORD` you chose:
 
 | Suite | Result (2026-11-29, local) |
 |---|---|
-| Backend unit / integration (Testcontainers, PostgreSQL 16) | 229 / 202 passing |
+| Backend unit / integration (Testcontainers, PostgreSQL 16) | 237 / 221 passing |
 | Angular specs | 228 passing |
 | Browser end-to-end against the Docker stack | 28 / 28, three consecutive runs |
 | k6 smoke: 20 virtual users, laptop, synthetic data | 5,653 requests, 0 failed, p95 33 ms (not a capacity test) |
@@ -106,7 +106,7 @@ Commands and scope: [TESTING.md](documentation/TESTING.md).
 
 - **Not deployed:** Kubernetes and AWS code is validated only; GitHub workflows have never run.
 - **Angular 14 is out of support:** `npm audit` reports 4 high and 6 moderate advisories, so the CI frontend job would fail today.
-- **Container base images are outdated:** Trivy reports fixable critical OS-package findings in both images. Java dependencies, CodeQL and ZAP have not been scanned or run.
+- **Container base images are outdated:** Trivy reports fixable critical OS-package findings in both images. Java libraries: no HIGH/CRITICAL findings with a fix (Trivy, 2026-11-29, after the Spring Boot 4.1 upgrade). CodeQL and ZAP have not been run.
 - **No MFA**, no e-mail delivery, no self-service password reset.
 - **All integrations are simulated**; evidence is stored as references, not files.
 - **Tenant isolation is application-level** (plus foreign keys), without row-level security.
@@ -122,6 +122,7 @@ Full list with plans: [SECURITY.md §7](documentation/SECURITY.md#7-open-items).
 | [API_SPEC](documentation/API_SPEC.md) · [API_REFERENCE](documentation/API_REFERENCE.md) · [openapi.json](documentation/api/openapi.json) | Contracts, every endpoint with its permission |
 | [TESTING](documentation/TESTING.md) · [DEPLOYMENT](documentation/DEPLOYMENT.md) · [guides](documentation/guides/) | Tests, operations, installation |
 | [Alerts and incidents](documentation/ALERTS_AND_INCIDENTS.md) · [Investigations and intelligence](documentation/INVESTIGATIONS_AND_THREAT_INTEL.md) · [Hunting and detection](documentation/HUNTING_AND_DETECTION.md) · [Automation and integrations](documentation/AUTOMATION_AND_INTEGRATIONS.md) · [Assets, reports, administration](documentation/ASSETS_REPORTS_AND_ADMINISTRATION.md) | Feature designs |
+| [MICROSERVICES_AUDIT](documentation/MICROSERVICES_AUDIT.md) · [OUTBOX](documentation/OUTBOX.md) · [SECURITY_MIGRATION](documentation/SECURITY_MIGRATION.md) | Microservices audit and roadmap (proposal), transactional outbox, security design (not implemented) |
 | [DEVELOPMENT_PHASES](documentation/DEVELOPMENT_PHASES.md) | How it was built, batch by batch |
 | [Portfolio](documentation/portfolio/) | Case study, summary, resume bullets |
 

@@ -1,7 +1,12 @@
 # CyberSOC Enterprise: Microservices Architecture Audit
 
 > Status: Phase 17, audit only (2026-11-29, commit `48ec96c`). **Nothing described as "proposed" exists.** No source code,
-> schema, container or Git history was changed. Implementation waits for approval of Phase 18.
+> schema, container or Git history was changed.
+>
+> **Update (Phase 18):** approved and implemented in the monolith: Spring Boot 4.1.3, boundary tests, outbox (off by default),
+> API contract tests; [security design](SECURITY_MIGRATION.md). Figures below describe commit `48ec96c`. Correction: Spring
+> Cloud 2026.0.0 and Boot 4.2.0 are generally available since 2026-11-19 (the audit called 2026.0 a milestone). Spring Cloud
+> 2025.1.5 declares itself compatible with Boot 4.0.x and 4.1.x; it is evaluated, not added.
 
 ## 1. Summary
 

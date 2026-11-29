@@ -13,7 +13,9 @@ updated docs, a completion report and a stop for review.
 | 6 | 10 + 11 | Automation & Playbooks (steps, approvals, retries, history, alert triggers); Integrations (simulated connector framework, secrets, health, ingestion; replaces the generators) | ✅ Approved, committed |
 | 7 | 12 + 13 | Asset inventory, discovery (simulated), exposure and risk; Reports, schedules, exports, dashboards; user, role, tenant and system administration, password links, audit UI | ✅ Approved, committed |
 | 8 | 14 + 15 | Security review and hardening (immediate revocation, multi-instance jobs and rate limits, proxy trust, headers, limits), bundle size, E2E/performance/security tests; Docker images, production compose, CI/CD, Kubernetes, Terraform/AWS, monitoring | ✅ Approved, committed |
-| 9 | 16 | Documentation verified against the code, diagrams, ERD, API reference, guides, screenshots, portfolio; fix of three jobs that never ran | ✅ Done (awaiting review) |
+| 9 | 16 | Documentation verified against the code, diagrams, ERD, API reference, guides, screenshots, portfolio; fix of three jobs that never ran | ✅ Approved, committed |
+| | 17 | Microservices architecture audit ([report](MICROSERVICES_AUDIT.md)) | ✅ Approved |
+| | 18 | Foundations in the monolith: Spring Boot 4.1.3, boundary tests, outbox, API contract tests, security design | ✅ Done (awaiting review) |
 
 ## Phase 1: what was delivered
 
@@ -125,6 +127,18 @@ constraints, and Phases 4/5/11/12 extend them with further migrations.
 | Demo data ages: "last 24 h" KPIs rely on the simulator once seed data is older than a day | `docker compose down -v` re-seeds fresh data |
 
 ---
+
+## Phase 18: foundations for microservices (inside the monolith)
+
+| Area | What |
+|---|---|
+| Upgrade | Spring Boot 3.5.16 → 4.1.3 (Framework 7, Security 7.1, Jackson 3, Hibernate 7.4, Flyway 12, Tomcat 11), springdoc 3.1.1, Testcontainers 2. Jackson 2 defaults kept; `type: about:blank` restored in error bodies |
+| API contract | Recorded on 3.5.16 **before** the upgrade, compared after it |
+| Boundaries | `ModuleBoundariesTest`, `TableOwnershipTest`: new cross-domain dependencies fail the build. `CsvExport` moved to `common` (removed the audit/report cycle) |
+| Outbox | [OUTBOX.md](OUTBOX.md), V17, off by default |
+| Security | [SECURITY_MIGRATION.md](SECURITY_MIGRATION.md): design only |
+| Verified | 237 unit, 221 integration, 228 Angular, E2E 28/28 (outbox off; on, twice) on a disposable stack; upgrade from a 3.5.16 database: 66 tables byte-identical, Flyway history unchanged except the added V17 |
+| Not done on purpose | Gateway, Kafka, Redis, any extraction; the playbook connector call inside its transaction (gate for Playbook extraction) |
 
 ## Batch 9: Phase 16 (Final documentation and portfolio)
 
