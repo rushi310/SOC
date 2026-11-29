@@ -13,3 +13,5 @@ data:
   # else in the cluster can reach the API pods.
   CYBERSOC_SECURITY_SESSION_CHECK_TTL: 5s
   CYBERSOC_SECURITY_RATE_LIMIT_STORE: database
+  # isolated (default) or legacy (rollback); see documentation/PLAYBOOK_EXECUTION.md
+  CYBERSOC_PLAYBOOKS_EXECUTION_MODE: isolated
