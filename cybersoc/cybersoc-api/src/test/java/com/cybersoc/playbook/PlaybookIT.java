@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.cybersoc.support.AbstractIntegrationTest;
-import tools.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,10 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
 
 /** Playbooks over HTTP against PostgreSQL: definitions, approvals, retries, failure handling, triggers, RBAC. */
+@TestPropertySource(properties = "cybersoc.playbooks.execution-mode=legacy")
 class PlaybookIT extends AbstractIntegrationTest {
 
     @Autowired PlaybookService service;

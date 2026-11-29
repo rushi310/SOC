@@ -19,6 +19,7 @@ import com.cybersoc.playbook.PlaybookEnums.StepType;
 import com.cybersoc.playbook.PlaybookExecutor.Actor;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -35,6 +36,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,6 +66,7 @@ class PlaybookRunner {
     private static final int RECORD_TRIES = 3;
     private static final int PARALLEL_RUNS = 8;
     private static final int BATCH = 50;
+    private static final Duration STOP_WAIT = Duration.ofSeconds(15);
 
     /** Everything a call needs, read in the claim's transaction. */
     private record Call(UUID executionId, Prepared prepared, Map<String, String> params, ActionRequest request) {}
@@ -83,6 +86,8 @@ class PlaybookRunner {
     private final boolean workerEnabled;
     private final AtomicLong unresolved = new AtomicLong();
     private final AtomicLong openClaims = new AtomicLong();
+    private final AtomicInteger active = new AtomicInteger();
+    private volatile boolean stopping;
 
     @SuppressWarnings("java:S107")
     PlaybookRunner(PlaybookRunRepository runs, PlaybookRunStepRepository runSteps, PlaybookQueryRepository queries,
@@ -108,6 +113,24 @@ class PlaybookRunner {
                 .description("Actions whose outcome is unknown and undecided").register(metrics);
         Gauge.builder("cybersoc.playbooks.claims.open", openClaims, AtomicLong::get)
                 .description("Actions being executed or abandoned").register(metrics);
+    }
+
+    /** On a normal stop, calls in progress are recorded instead of becoming unknown outcomes. */
+    @PreDestroy
+    void stop() {
+        stopping = true;
+        Instant until = clock.instant().plus(STOP_WAIT);
+        while (active.get() > 0 && clock.instant().isBefore(until)) {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+        if (active.get() > 0) {
+            log.warn("{} playbook run(s) still execute an action; the recovery settles them", active.get());
+        }
     }
 
     // ---- entry points --------------------------------------------------------------------
@@ -149,7 +172,11 @@ class PlaybookRunner {
             return;
         }
         try {
+            active.incrementAndGet();
             do {
+                if (stopping) {
+                    return; // between two steps; another instance, or this one after its restart, goes on
+                }
                 Call call = transactions.execute(s -> claimNext(runId, token));
                 if (call == null) {
                     return;
@@ -165,6 +192,7 @@ class PlaybookRunner {
         } catch (RuntimeException e) {
             internalError(runId, e);
         } finally {
+            active.decrementAndGet();
             try {
                 transactions.executeWithoutResult(s -> ledger.release(runId, token));
             } catch (RuntimeException e) {
@@ -213,7 +241,12 @@ class PlaybookRunner {
                         ? gateway.prepare(e.tenantId(), e.integrationId(), e.action()) : null);
                 Outcome outcome = (prepared == null ? java.util.Optional.<Outcome>empty() : gateway.reconcile(prepared, e.key()))
                         .orElse(Outcome.unknown("The server stopped before the outcome was recorded."));
-                transactions.executeWithoutResult(s -> record(e.id(), outcome));
+                transactions.executeWithoutResult(s -> {
+                    record(e.id(), outcome);
+                    // Its worker is gone or hopelessly late: do not make the run wait for the rest of the lease. If the worker
+                    // does come back, its token no longer matches and it cannot move the run.
+                    ledger.release(e.runId(), e.claimToken());
+                });
                 log.warn("Abandoned action {} of playbook run {} settled as {}", e.action(), e.runId(), outcome.kind());
             } catch (RuntimeException ex) {
                 log.warn("Abandoned action {} could not be settled", e.id(), ex);

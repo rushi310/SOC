@@ -5,10 +5,7 @@ import { LoadState, toLoadState } from '../../../../shared/utils/load-state';
 import { IntegrationHealth, IntegrationStatus } from '../../models/dashboard.models';
 import { DashboardService } from '../../services/dashboard.service';
 
-/**
- * Connector status from /dashboard/integration-health.
- * Every connector is SIMULATED in this release and is labelled as such in the UI.
- */
+
 @Component({
   selector: 'app-integration-health',
   templateUrl: './integration-health.component.html',

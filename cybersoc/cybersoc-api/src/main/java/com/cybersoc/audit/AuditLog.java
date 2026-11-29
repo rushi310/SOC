@@ -21,6 +21,15 @@ public class AuditLog {
 
     public enum Outcome { SUCCESS, FAILURE }
 
+    /**
+     * SQL that is true for a request that was only RECORDED (written before an action is tried; details: phase INTENT,
+     * confirmed false). Its stored outcome SUCCESS means "the request was recorded", never "the action succeeded".
+     */
+    public static final String UNCONFIRMED_SQL = "coalesce(details @> '{\"phase\": \"INTENT\", \"confirmed\": false}'::jsonb, false)";
+
+    /** The outcome as people read it: REQUESTED for such a request, otherwise the stored SUCCESS or FAILURE. */
+    public static final String READABLE_OUTCOME_SQL = "CASE WHEN " + UNCONFIRMED_SQL + " THEN 'REQUESTED' ELSE outcome END";
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

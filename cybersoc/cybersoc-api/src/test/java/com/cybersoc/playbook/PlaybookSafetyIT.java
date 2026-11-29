@@ -284,7 +284,10 @@ class PlaybookSafetyIT extends PlaybookFaultTestBase {
             assertThat(connector.calls("a")).as("not executed again").isOne();
             release.countDown();
             started.get(20, TimeUnit.SECONDS);
-            assertThat(runStatus(run)).as("the late answer settles it").isEqualTo("SUCCEEDED");
+            assertThat(stepStatuses(run)).as("the late answer settles the step").containsExactly("SUCCEEDED");
+            assertThat(runStatus(run)).as("its former worker may not move the run on").isEqualTo("RUNNING");
+            playbooks.processDue();
+            assertThat(runStatus(run)).isEqualTo("SUCCEEDED");
             assertThat(ledger(run)).containsExactly("UNKNOWN/LATE_RESULT");
             assertThat(audits("INTEGRATION_ACTION_OUTCOME_UNKNOWN")).isOne();
             assertThat(audits("INTEGRATION_ACTION_EXECUTED")).isOne();

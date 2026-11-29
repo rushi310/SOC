@@ -6,9 +6,7 @@ import com.cybersoc.admin.AdminDtos.RoleRef;
 import com.cybersoc.admin.AdminDtos.RoleView;
 import com.cybersoc.admin.AdminDtos.TenantSummary;
 import com.cybersoc.admin.AdminDtos.UserSummary;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import com.cybersoc.audit.AuditLog;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -28,6 +26,9 @@ import java.util.function.Predicate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /** SQL of the administration module. Everything about users and roles is scoped to the caller's tenant. */
 @Repository
@@ -108,8 +109,8 @@ class AdminRepository {
     }
 
     List<AuditEntry> activity(UUID tenantId, UUID userId, int limit) {
-        return jdbc.query("""
-                SELECT id, action, outcome, actor_email, details, created_at FROM audit_logs
+        return jdbc.query("SELECT id, action, " + AuditLog.READABLE_OUTCOME_SQL + " " + """
+                 AS outcome, actor_email, details, created_at FROM audit_logs
                  WHERE tenant_id = :tenantId AND ((target_type = 'user' AND target_id = :id) OR actor_user_id = :uid)
                  ORDER BY created_at DESC LIMIT :limit
                 """, new MapSqlParameterSource("tenantId", tenantId).addValue("id", userId.toString()).addValue("uid", userId)

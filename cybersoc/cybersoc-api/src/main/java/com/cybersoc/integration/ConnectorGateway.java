@@ -3,6 +3,7 @@ package com.cybersoc.integration;
 import com.cybersoc.audit.AuditEvent;
 import com.cybersoc.audit.AuditLog;
 import com.cybersoc.audit.AuditService;
+import com.cybersoc.common.external.ExternalCalls;
 import com.cybersoc.integration.connector.ActionSafety;
 import com.cybersoc.integration.connector.Connector;
 import com.cybersoc.integration.connector.Connector.ActionRequest;
@@ -16,16 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * The only way to call a connector action from a playbook, in three parts: {@link #prepare} (in a transaction: reads the
@@ -35,8 +27,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 public class ConnectorGateway {
 
-    private static final Logger log = LoggerFactory.getLogger(ConnectorGateway.class);
-    private static final int MAX_PARALLEL_PER_INTEGRATION = 4;
+    private static final Duration RECONCILE_TIMEOUT = Duration.ofSeconds(10);
 
     /** An action ready to be called, or the reason why it cannot be ({@code refusal}; nothing is executed then). */
     public record Prepared(UUID tenantId, UUID integrationId, String action, Connector connector, ConnectorContext context,
@@ -69,11 +60,12 @@ public class ConnectorGateway {
     private final IntegrationService service;
     private final ConnectorCatalog catalog;
     private final AuditService audit;
+    private final ExternalCalls external;
     private final Clock clock;
-    private final Map<UUID, Semaphore> limits = new ConcurrentHashMap<>();
 
     public ConnectorGateway(IntegrationRepository integrations, IntegrationService service, ConnectorCatalog catalog,
-                            AuditService audit, Clock clock) {
+                            AuditService audit, ExternalCalls external, Clock clock) {
+        this.external = external;
         this.integrations = integrations;
         this.service = service;
         this.catalog = catalog;
@@ -113,61 +105,26 @@ public class ConnectorGateway {
      * or the connector saying so.
      */
     public Outcome call(Prepared prepared, Map<String, String> params, ActionRequest request) {
-        requireNoTransaction();
-        Semaphore limit = limits.computeIfAbsent(prepared.integrationId(), id -> new Semaphore(MAX_PARALLEL_PER_INTEGRATION));
-        long waitMillis = Math.max(0, Duration.between(clock.instant(), request.deadline()).toMillis());
-        try {
-            if (!limit.tryAcquire(waitMillis / 2, TimeUnit.MILLISECONDS)) {
-                return new Outcome(Kind.FAILED, true, "Not executed: too many calls to this integration are running.", Map.of());
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return new Outcome(Kind.FAILED, true, "Not executed: the server is stopping.", Map.of());
-        }
-        FutureTask<ActionResult> task = new FutureTask<>(
+        ExternalCalls.Result<ActionResult> result = external.call("action", prepared.integrationId(),
+                Duration.between(clock.instant(), request.deadline()),
                 () -> prepared.connector().execute(prepared.context(), prepared.action(), params, request));
-        Thread.ofVirtual().name("connector-", 0).start(() -> {
-            try {
-                task.run();
-            } finally {
-                limit.release(); // when the connector is really done, also if nobody waits any more
-            }
-        });
-        try {
-            long left = Math.max(1, Duration.between(clock.instant(), request.deadline()).toMillis());
-            ActionResult result = task.get(left, TimeUnit.MILLISECONDS);
-            return result == null ? Outcome.unknown("The connector returned no result.") : Outcome.of(result);
-        } catch (TimeoutException e) {
-            task.cancel(true);
-            return Outcome.unknown("The connector did not answer in time.");
-        } catch (ExecutionException e) {
-            log.warn("Connector {} failed unexpectedly on {}", prepared.connector().type(), prepared.action(), e.getCause());
-            return Outcome.unknown("The connector failed unexpectedly (" + e.getCause().getClass().getSimpleName() + ").");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return Outcome.unknown("The server stopped while the connector was working.");
-        }
+        return switch (result.status()) {
+            case ANSWERED -> result.value() == null ? Outcome.unknown("The connector returned no result.") : Outcome.of(result.value());
+            case NOT_STARTED -> new Outcome(Kind.FAILED, true, "Not executed: " + result.problem() + ".", Map.of());
+            case TIMED_OUT, FAILED -> Outcome.unknown("The connector gave no clear answer: " + result.problem() + ".");
+        };
     }
 
     /** Asks the connector what became of an earlier call with this key; empty when it cannot tell. */
     public Optional<Outcome> reconcile(Prepared prepared, String idempotencyKey) {
-        requireNoTransaction();
+        ExternalCalls.requireNoTransaction();
         if (prepared.refusal() != null) {
             return Optional.empty();
         }
-        try {
-            return prepared.connector().outcomeOf(prepared.context(), prepared.action(), idempotencyKey)
-                    .map(Outcome::of).filter(o -> o.kind() != Kind.UNKNOWN);
-        } catch (RuntimeException e) {
-            log.warn("Connector {} could not be asked for the outcome of {}", prepared.connector().type(), prepared.action(), e);
-            return Optional.empty();
-        }
-    }
-
-    private static void requireNoTransaction() {
-        if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("Connectors must not be called inside a database transaction");
-        }
+        ExternalCalls.Result<Optional<ActionResult>> result = external.call("reconcile", prepared.integrationId(), RECONCILE_TIMEOUT,
+                () -> prepared.connector().outcomeOf(prepared.context(), prepared.action(), idempotencyKey));
+        return result.answered() && result.value() != null
+                ? result.value().map(Outcome::of).filter(o -> o.kind() != Kind.UNKNOWN) : Optional.empty();
     }
 
     // ---- audit (in the caller's transaction) -----------------------------------------------

@@ -37,7 +37,7 @@ class ModuleBoundariesTest {
             Map.entry("hunting", Set.of("alert", "attack", "audit", "detection", "investigation", "telemetry")),
             Map.entry("incident", Set.of("alert", "audit", "user")),
             Map.entry("integration", Set.of("alert", "audit", "telemetry", "tenant")),
-            Map.entry("intel", Set.of("alert", "audit")),
+            Map.entry("intel", Set.of("alert", "audit", "tenant")),
             Map.entry("investigation", Set.of("alert", "audit", "incident", "intel", "user")),
             Map.entry("playbook", Set.of("alert", "audit", "integration", "tenant")),
             Map.entry("report", Set.of("audit", "tenant", "user")),
@@ -123,6 +123,21 @@ class ModuleBoundariesTest {
             noClasses().that().resideOutsideOfPackage(ROOT + leaf + "..")
                     .should().dependOnClassesThat().resideInAPackage(ROOT + leaf + "..").check(CLASSES);
         }
+    }
+
+    /** Calls to the outside go through ExternalCalls (no transaction, time limit); legacy playbook execution is the exception. */
+    @Test
+    void onlyKnownClassesCallConnectorsAndProviders() {
+        Set<String> callers = new TreeSet<>();
+        for (JavaClass c : CLASSES) {
+            c.getMethodCallsFromSelf().stream()
+                    .filter(call -> (call.getTargetOwner().getSimpleName().equals("Connector")
+                            && Set.of("execute", "checkHealth", "outcomeOf").contains(call.getName()))
+                            || (call.getTargetOwner().getSimpleName().equals("EnrichmentProvider") && call.getName().equals("lookup")))
+                    .forEach(call -> callers.add(c.getSimpleName()));
+        }
+        callers.remove("Connector"); // its default method
+        assertThat(callers).containsExactlyInAnyOrder("ConnectorGateway", "IntegrationService", "IndicatorService");
     }
 
     @Test

@@ -2,12 +2,13 @@ package com.cybersoc.intel;
 
 import com.cybersoc.alert.AlertService;
 import com.cybersoc.common.api.PageResponse;
-import com.cybersoc.common.domain.ObservableNormalizer;
 import com.cybersoc.common.domain.ObservableNormalizer.Normalized;
+import com.cybersoc.common.domain.ObservableNormalizer;
 import com.cybersoc.common.domain.ObservableType;
 import com.cybersoc.common.exception.BusinessException;
 import com.cybersoc.common.exception.Conflicts;
 import com.cybersoc.common.exception.ResourceNotFoundException;
+import com.cybersoc.common.external.ExternalCalls;
 import com.cybersoc.intel.IndicatorScoring.Score;
 import com.cybersoc.intel.IndicatorScoring.Signal;
 import com.cybersoc.intel.IntelDtos.AlertIndicator;
@@ -31,7 +32,9 @@ import com.cybersoc.intel.enrichment.EnrichmentProvider;
 import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.CurrentUserProvider;
 import com.cybersoc.security.Permissions;
+import com.cybersoc.tenant.TenantDirectory;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,9 +48,12 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Indicators of compromise: curation, scoring, enrichment and links to alerts. Every lookup is tenant-scoped,
@@ -74,11 +80,21 @@ public class IndicatorService {
     private final AlertService alertService;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
+    private final TenantDirectory tenants;
+    private final ExternalCalls external;
+    private final TransactionTemplate transactions;
+    private final Duration callTimeout;
 
     public IndicatorService(IndicatorRepository indicators, IndicatorEnrichmentRepository enrichments,
                             ThreatActorRepository actors, CampaignRepository campaigns, IntelLinkRepository links,
                             IntelQueryRepository queries, IntelAudit audit, List<EnrichmentProvider> providers,
-                            AlertService alertService, CurrentUserProvider currentUser, Clock clock) {
+                            AlertService alertService, CurrentUserProvider currentUser, Clock clock,
+                            TenantDirectory tenants, ExternalCalls external, PlatformTransactionManager transactionManager,
+                            @Value("${cybersoc.external.call-timeout:10s}") Duration callTimeout) {
+        this.tenants = tenants;
+        this.external = external;
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.callTimeout = callTimeout;
         this.indicators = indicators;
         this.enrichments = enrichments;
         this.actors = actors;
@@ -231,43 +247,73 @@ public class IndicatorService {
     // ---- enrichment ----------------------------------------------------------------
 
     /**
-     * Asks every provider that supports the indicator's type, stores each answer, and re-scores the indicator
-     * (unless an analyst score is pinned). Providers run in-process; all current providers are SIMULATED.
+     * Asks every provider that supports the indicator's type, stores each answer, and re-scores the indicator (unless an
+     * analyst score is pinned). Providers are asked at the same time and outside any transaction; a provider that fails or
+     * hangs is recorded as unavailable and does not affect the others. A lookup changes nothing on the provider's side, so a
+     * request that was interrupted can simply be repeated. All current providers are SIMULATED.
      */
-    @Transactional
     public EnrichmentRun enrich(UUID indicatorId) {
+        ExternalCalls.requireNoTransaction();
         CurrentUser user = currentUser.require();
-        Indicator indicator = load(user.tenantId(), indicatorId);
-        Instant now = clock.instant();
-        List<Signal> signals = new ArrayList<>();
-        Set<UUID> saved = new LinkedHashSet<>();
-        int asked = 0;
-        for (EnrichmentProvider provider : providers) {
-            if (!provider.supports(indicator.getType())) {
-                continue;
+        record Subject(ObservableType type, String value) {}
+        Subject subject = transactions.execute(status -> {
+            tenants.requireActive(user.tenantId());
+            Indicator indicator = load(user.tenantId(), indicatorId);
+            return new Subject(indicator.getType(), indicator.getValue());
+        });
+        List<EnrichmentProvider> asked = providers.stream().filter(p -> p.supports(subject.type())).toList();
+        List<EnrichmentProvider.Result> results = ask(asked, subject.type(), subject.value());
+        return transactions.execute(status -> {
+            // Locked and read again: somebody may have edited the indicator, or enriched it, meanwhile.
+            Indicator indicator = indicators.lockByIdAndTenantId(indicatorId, user.tenantId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Indicator", indicatorId));
+            Instant now = clock.instant();
+            List<Signal> signals = new ArrayList<>();
+            Set<UUID> saved = new LinkedHashSet<>();
+            int unavailable = 0;
+            for (int i = 0; i < asked.size(); i++) {
+                EnrichmentProvider provider = asked.get(i);
+                EnrichmentProvider.Result result = results.get(i);
+                if (result == null) {
+                    unavailable++;
+                    result = new EnrichmentProvider.Result(IntelVerdict.UNKNOWN, null,
+                            "Provider unavailable: no result recorded", Map.of());
+                }
+                saved.add(enrichments.save(new IndicatorEnrichment(indicator, provider.name(), result.verdict(), result.score(),
+                        result.summary(), result.details(), provider.simulated(), user.userId(), now)).getId());
+                if (result.score() != null) {
+                    signals.add(new Signal(result.score(), provider.weight()));
+                }
             }
-            asked++;
-            EnrichmentProvider.Result result;
+            boolean applied = indicator.applyEnrichment(IndicatorScoring.combine(signals), now);
+            audit.record(user, "INDICATOR_ENRICHED", IntelAudit.INDICATOR, indicatorId, "providers", asked.size(),
+                    "unavailable", unavailable, "scoreApplied", applied, "reputation", indicator.getReputation(), "simulated", true);
+            indicators.flush();
+            List<EnrichmentResponse> latest = queries.enrichments(user.tenantId(), indicatorId).stream()
+                    .filter(x -> saved.contains(x.id())).toList();
+            return new EnrichmentRun(detail(indicatorId), latest, applied);
+        });
+    }
+
+    /** One answer per provider, in order; null where there was none. */
+    private List<EnrichmentProvider.Result> ask(List<EnrichmentProvider> asked, ObservableType type, String value) {
+        EnrichmentProvider.Result[] results = new EnrichmentProvider.Result[asked.size()];
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < results.length; i++) {
+            int index = i;
+            EnrichmentProvider provider = asked.get(i);
+            threads.add(Thread.ofVirtual().name("enrichment-", 0).start(() -> results[index] =
+                    external.call("enrichment", provider.name(), callTimeout, () -> provider.lookup(type, value)).value()));
+        }
+        for (Thread t : threads) {
             try {
-                result = provider.lookup(indicator.getType(), indicator.getValue());
-            } catch (RuntimeException e) {
-                log.warn("Enrichment provider {} failed for indicator {}", provider.name(), indicatorId, e);
-                result = new EnrichmentProvider.Result(IntelVerdict.UNKNOWN, null,
-                        "Provider unavailable: no result recorded", Map.of());
-            }
-            saved.add(enrichments.save(new IndicatorEnrichment(indicator, provider.name(), result.verdict(), result.score(),
-                    result.summary(), result.details(), provider.simulated(), user.userId(), now)).getId());
-            if (result.score() != null) {
-                signals.add(new Signal(result.score(), provider.weight()));
+                t.join();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                break;
             }
         }
-        boolean applied = indicator.applyEnrichment(IndicatorScoring.combine(signals), now);
-        audit.record(user, "INDICATOR_ENRICHED", IntelAudit.INDICATOR, indicatorId, "providers", asked,
-                "scoreApplied", applied, "reputation", indicator.getReputation(), "simulated", true);
-        indicators.flush();
-        List<EnrichmentResponse> latest = queries.enrichments(user.tenantId(), indicatorId).stream()
-                .filter(e -> saved.contains(e.id())).toList();
-        return new EnrichmentRun(detail(indicatorId), latest, applied);
+        return Arrays.asList(results.clone());
     }
 
     // ---- links to alerts -----------------------------------------------------------

@@ -19,7 +19,7 @@ public record OutboxProperties(
         @DefaultValue("false") boolean publishEnabled,
         @DefaultValue("false") boolean dispatchEnabled,
         @DefaultValue("100") int batchSize,
-        @DefaultValue("5m") Duration claimTimeout,
+        @DefaultValue("30s") Duration claimTimeout,
         @DefaultValue("10") int maxAttempts,
         @DefaultValue("5s") Duration firstBackoff,
         @DefaultValue("15m") Duration maxBackoff,

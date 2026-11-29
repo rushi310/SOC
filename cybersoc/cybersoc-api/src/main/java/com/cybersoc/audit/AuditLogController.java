@@ -137,8 +137,9 @@ public class AuditLogController {
     @SuppressWarnings("java:S107")
     private static AuditQueryRepository.Filter filter(String q, String action, String outcome, String targetType,
                                                       String targetId, String from, String to) {
-        if (outcome != null && !outcome.isBlank() && !outcome.equalsIgnoreCase("SUCCESS") && !outcome.equalsIgnoreCase("FAILURE")) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "outcome must be SUCCESS or FAILURE.");
+        if (outcome != null && !outcome.isBlank() && !outcome.equalsIgnoreCase("SUCCESS") && !outcome.equalsIgnoreCase("FAILURE")
+                && !outcome.equalsIgnoreCase("REQUESTED")) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "outcome must be SUCCESS, FAILURE or REQUESTED.");
         }
         for (String text : new String[] {q, action, targetType, targetId}) {
             if (text != null && text.length() > 200) {

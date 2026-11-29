@@ -98,6 +98,20 @@ class TableOwnershipTest {
         assertThat(new TreeSet<>(owners().keySet())).isEqualTo(created);
     }
 
+    /** A stored SUCCESS may be a request that was only recorded (AuditLog.UNCONFIRMED_SQL): nothing may count it as success. */
+    @Test
+    void noReportCountsSuccessfulAuditRows() throws IOException {
+        Set<String> users = new TreeSet<>();
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                if (Pattern.compile("outcome\\s*(=|<>|!=|IN)\\s*\\(?\\s*'SUCCESS'").matcher(Files.readString(file)).find()) {
+                    users.add(file.getFileName().toString());
+                }
+            }
+        }
+        assertThat(users).isEmpty();
+    }
+
     @Test
     void sqlOnlyReadsKnownForeignTablesAndNeverWritesThem() throws IOException {
         Map<String, String> owners = owners();

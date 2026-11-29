@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.TestPropertySource;
 
 /**
- * What the LEGACY mode (still the default) does wrong, on record until it is removed, and how it lives together with runs
+ * What the LEGACY mode (an explicit rollback since Review A) does wrong, on record until it is removed, and how it lives together with runs
  * of the isolated executor. If one of the first two tests fails, legacy mode was changed.
  */
+@TestPropertySource(properties = "cybersoc.playbooks.execution-mode=legacy")
 class PlaybookLegacyIT extends PlaybookFaultTestBase {
 
     @Test

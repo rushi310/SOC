@@ -12,12 +12,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /**
  * Races and suspended tenants (Phase 19.1/19.2). Written before the fix: on the Phase 18 code the race tests reached the
  * connector twice and the suspension tests kept working for a suspended tenant. Valid in both execution modes.
  */
+@TestPropertySource(properties = "cybersoc.playbooks.execution-mode=legacy")
 class PlaybookProtectionIT extends PlaybookFaultTestBase {
 
     @Autowired protected DetectionEngine engine;

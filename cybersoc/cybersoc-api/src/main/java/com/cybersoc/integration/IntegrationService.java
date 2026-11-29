@@ -6,6 +6,7 @@ import com.cybersoc.audit.AuditService;
 import com.cybersoc.common.exception.BusinessException;
 import com.cybersoc.common.exception.Conflicts;
 import com.cybersoc.common.exception.ResourceNotFoundException;
+import com.cybersoc.common.external.ExternalCalls;
 import com.cybersoc.integration.IntegrationDtos.AvailableAction;
 import com.cybersoc.integration.IntegrationDtos.Capabilities;
 import com.cybersoc.integration.IntegrationDtos.CatalogEntry;
@@ -16,11 +17,11 @@ import com.cybersoc.integration.IntegrationDtos.IntegrationDetail;
 import com.cybersoc.integration.IntegrationDtos.IntegrationSummary;
 import com.cybersoc.integration.IntegrationDtos.TokenResponse;
 import com.cybersoc.integration.IntegrationDtos.UpdateIntegrationRequest;
-import com.cybersoc.integration.connector.Connector;
 import com.cybersoc.integration.connector.Connector.ActionResult;
 import com.cybersoc.integration.connector.Connector.ConfigField;
 import com.cybersoc.integration.connector.Connector.ConnectorContext;
 import com.cybersoc.integration.connector.Connector.HealthResult;
+import com.cybersoc.integration.connector.Connector;
 import com.cybersoc.integration.connector.ConnectorCatalog;
 import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUser;
@@ -40,9 +41,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Integrations: configuring connectors from the catalog, encrypted secrets, enable/disable, health checks, ingest
@@ -52,6 +60,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class IntegrationService {
 
+    private static final Logger log = LoggerFactory.getLogger(IntegrationService.class);
+    private static final int HEALTH_PARALLEL = 8;
     static final String AUDIT_TARGET = "integration";
     private static final List<String> TEST_HOST_SUFFIXES = List.of(".example", ".test", ".invalid");
 
@@ -63,10 +73,18 @@ public class IntegrationService {
     private final CurrentUserProvider currentUser;
     private final Clock clock;
     private final TenantDirectory tenants;
+    private final ExternalCalls external;
+    private final TransactionTemplate transactions;
+    private final Duration callTimeout;
 
     public IntegrationService(IntegrationRepository integrations, IntegrationQueryRepository queries,
                               ConnectorCatalog catalog, SecretCipher cipher, AuditService audit,
-                              CurrentUserProvider currentUser, Clock clock, TenantDirectory tenants) {
+                              CurrentUserProvider currentUser, Clock clock, TenantDirectory tenants,
+                              ExternalCalls external, PlatformTransactionManager transactionManager,
+                              @Value("${cybersoc.external.call-timeout:10s}") Duration callTimeout) {
+        this.external = external;
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.callTimeout = callTimeout;
         this.tenants = tenants;
         this.integrations = integrations;
         this.queries = queries;
@@ -137,8 +155,12 @@ public class IntegrationService {
 
     // ---- configuration -------------------------------------------------------------
 
-    @Transactional
+    /** The integration is stored and audited first; the first health check follows outside that transaction. */
     public IntegrationDetail create(CreateIntegrationRequest request) {
+        return checked(transactions.execute(status -> store(request)));
+    }
+
+    private HealthTarget store(CreateIntegrationRequest request) {
         CurrentUser user = currentUser.require();
         Connector connector = catalog.require(request.connectorType());
         String name = request.name().trim();
@@ -150,11 +172,15 @@ public class IntegrationService {
         Integration integration = integrations.saveAndFlush(new Integration(user.tenantId(), name, connector.category(),
                 connector.type(), connector.displayName(), config, user.userId(), now));
         List<String> secretNames = applySecrets(connector, integration, request.secrets(), true);
-        HealthResult health = checkAndRecord(connector, integration, user.userId());
-        record(user, "INTEGRATION_CREATED", integration, Map.of("connectorType", connector.type(), "secretsSet", secretNames,
-                "health", health.status()));
+        record(user, "INTEGRATION_CREATED", integration, Map.of("connectorType", connector.type(), "secretsSet", secretNames));
         integrations.flush();
-        return detail(integration.getId());
+        return target(integration, connector);
+    }
+
+    /** The health check that belongs to creating or enabling an integration; audited like any other check by a person. */
+    private IntegrationDetail checked(HealthTarget target) {
+        checkNow(target.integrationId());
+        return transactions.execute(status -> detail(target.integrationId()));
     }
 
     @Transactional
@@ -198,15 +224,15 @@ public class IntegrationService {
         return detail(id);
     }
 
-    @Transactional
     public IntegrationDetail enable(UUID id, Long version) {
-        CurrentUser user = currentUser.require();
-        Integration integration = loadForUpdate(user.tenantId(), id, version);
-        integration.enable(clock.instant());
-        HealthResult health = checkAndRecord(catalog.require(integration.getConnectorType()), integration, user.userId());
-        record(user, "INTEGRATION_ENABLED", integration, Map.of("health", health.status()));
-        integrations.flush();
-        return detail(id);
+        return checked(transactions.execute(status -> {
+            CurrentUser user = currentUser.require();
+            Integration integration = loadForUpdate(user.tenantId(), id, version);
+            integration.enable(clock.instant());
+            record(user, "INTEGRATION_ENABLED", integration, Map.of());
+            integrations.flush();
+            return target(integration, catalog.require(integration.getConnectorType()));
+        }));
     }
 
     @Transactional
@@ -238,45 +264,107 @@ public class IntegrationService {
 
     // ---- health --------------------------------------------------------------------
 
-    @Transactional
+    /** Reads in one transaction, asks the target outside, records and audits in another. */
     public HealthCheckResponse checkNow(UUID id) {
+        ExternalCalls.requireNoTransaction();
         CurrentUser user = currentUser.require();
-        Integration integration = load(user.tenantId(), id);
-        if (!integration.isEnabled()) {
-            throw new BusinessException(HttpStatus.CONFLICT, "INTEGRATION_DISABLED", "Enable the integration to test it.");
-        }
-        HealthResult health = checkAndRecord(catalog.require(integration.getConnectorType()), integration, user.userId());
-        record(user, "INTEGRATION_HEALTH_CHECKED", integration, Map.of("status", health.status()));
-        integrations.flush();
-        return queries.health(user.tenantId(), id, 1).get(0);
+        HealthTarget target = transactions.execute(status -> {
+            tenants.requireActive(user.tenantId());
+            Integration integration = load(user.tenantId(), id);
+            if (!integration.isEnabled()) {
+                throw new BusinessException(HttpStatus.CONFLICT, "INTEGRATION_DISABLED", "Enable the integration to test it.");
+            }
+            return target(integration, catalog.require(integration.getConnectorType()));
+        });
+        HealthResult health = ask(target);
+        return transactions.execute(status -> {
+            Integration integration = load(user.tenantId(), id); // 404 if it was removed meanwhile
+            recordHealth(target, health, user.userId());
+            record(user, "INTEGRATION_HEALTH_CHECKED", integration, Map.of("status", health.status()));
+            integrations.flush();
+            return queries.health(user.tenantId(), id, 1).get(0);
+        });
     }
 
-    /** Scheduled health check of every enabled integration (no user, not audited; history is kept). */
-    @Transactional
+    /**
+     * Scheduled health check of every enabled integration (no user, not audited; history is kept). Each one by itself: a
+     * target that hangs or fails affects neither the others nor the connection pool. Interrupted checks leave nothing
+     * behind; the next round repeats them (a check changes nothing on the target).
+     */
     public int checkAll() {
-        int checked = 0;
-        for (Integration integration : integrations.findByEnabledTrue()) {
-            if (!tenants.isActive(integration.getTenantId())) {
-                continue; // no outgoing calls for a suspended organisation
-            }
-            catalog.find(integration.getConnectorType()).ifPresent(c -> checkAndRecord(c, integration, null));
-            checked++;
+        ExternalCalls.requireNoTransaction();
+        List<UUID> ids = transactions.execute(status -> integrations.findByEnabledTrue().stream().map(Integration::getId).toList());
+        AtomicInteger checked = new AtomicInteger();
+        Semaphore parallel = new Semaphore(HEALTH_PARALLEL);
+        List<Thread> threads = new ArrayList<>();
+        for (UUID id : ids == null ? List.<UUID>of() : ids) {
+            parallel.acquireUninterruptibly();
+            threads.add(Thread.ofVirtual().name("health-", 0).start(() -> {
+                try {
+                    if (checkOne(id)) {
+                        checked.incrementAndGet();
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("Integration {} could not be checked", id, e);
+                } finally {
+                    parallel.release();
+                }
+            }));
         }
-        return checked;
+        for (Thread t : threads) {
+            try {
+                t.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return checked.get();
+    }
+
+    private boolean checkOne(UUID id) {
+        HealthTarget target = transactions.execute(status -> integrations.findById(id)
+                .filter(i -> i.isEnabled() && tenants.isActive(i.getTenantId())) // no outgoing calls for a suspended organisation
+                .flatMap(i -> catalog.find(i.getConnectorType()).map(c -> target(i, c))).orElse(null));
+        if (target == null) {
+            return false;
+        }
+        HealthResult health = ask(target);
+        transactions.executeWithoutResult(status -> recordHealth(target, health, null));
+        return true;
+    }
+
+    /** What a check needs, read before the call. */
+    private record HealthTarget(UUID tenantId, UUID integrationId, Connector connector, ConnectorContext context) {
+        @Override
+        public String toString() {
+            return "HealthTarget[" + integrationId + "]"; // the context holds decrypted secrets
+        }
+    }
+
+    private HealthTarget target(Integration integration, Connector connector) {
+        return new HealthTarget(integration.getTenantId(), integration.getId(), connector, context(integration));
+    }
+
+    /** No answer is a finding too: DOWN. */
+    private HealthResult ask(HealthTarget target) {
+        long started = System.nanoTime();
+        ExternalCalls.Result<HealthResult> result = external.call("health", target.integrationId(), callTimeout,
+                () -> target.connector().checkHealth(target.context()));
+        if (result.answered() && result.value() != null) {
+            return result.value();
+        }
+        return new HealthResult("DOWN", (int) Duration.ofNanos(System.nanoTime() - started).toMillis(),
+                "The health check got no result: " + (result.problem() == null ? "no answer" : result.problem()) + ".");
     }
 
     /**
      * Health is written with SQL (like the ingestion counters), not through the entity: a scheduled check must never
-     * bump {@code version} and make an administrator's next save fail as a concurrent change. Pending entity changes
-     * are flushed first so they cannot overwrite the result.
+     * bump {@code version} and make an administrator's next save fail as a concurrent change.
      */
-    private HealthResult checkAndRecord(Connector connector, Integration integration, UUID userId) {
-        integrations.flush();
-        HealthResult health = connector.checkHealth(context(integration));
-        Instant now = clock.instant();
-        queries.recordHealth(integration.getTenantId(), integration.getId(), health.status(), health.latencyMs(),
-                health.message(), userId, now);
-        return health;
+    private void recordHealth(HealthTarget target, HealthResult health, UUID userId) {
+        queries.recordHealth(target.tenantId(), target.integrationId(), health.status(), health.latencyMs(),
+                health.message(), userId, clock.instant());
     }
 
     // ---- actions -------------------------------------------------------------------

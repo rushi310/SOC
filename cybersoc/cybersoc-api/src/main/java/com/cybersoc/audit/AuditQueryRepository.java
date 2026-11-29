@@ -54,8 +54,8 @@ class AuditQueryRepository {
                 new MapSqlParameterSource("tenantId", tenantId), String.class);
     }
 
-    private static final String SELECT = """
-            SELECT id, action, outcome, actor_user_id, actor_email, target_type, target_id, ip_address, trace_id, details, created_at
+    private static final String SELECT = "SELECT id, action, " + AuditLog.READABLE_OUTCOME_SQL + " " + """
+             AS readable_outcome, actor_user_id, actor_email, target_type, target_id, ip_address, trace_id, details, created_at
               FROM audit_logs""";
 
     private static String where(Filter f, MapSqlParameterSource params) {
@@ -72,7 +72,8 @@ class AuditQueryRepository {
             params.addValue("action", f.action().trim());
         }
         if (f.outcome() != null && !f.outcome().isBlank()) {
-            clauses.add("outcome = :outcome");
+            // Filters on what people read: SUCCESS never finds a request that was only recorded.
+            clauses.add(AuditLog.READABLE_OUTCOME_SQL + " = :outcome");
             params.addValue("outcome", f.outcome().trim().toUpperCase());
         }
         if (f.targetType() != null && !f.targetType().isBlank()) {
@@ -96,7 +97,7 @@ class AuditQueryRepository {
 
     private Row row(ResultSet rs) throws SQLException {
         Timestamp created = rs.getTimestamp("created_at");
-        return new Row(rs.getObject("id", UUID.class), rs.getString("action"), rs.getString("outcome"),
+        return new Row(rs.getObject("id", UUID.class), rs.getString("action"), rs.getString("readable_outcome"),
                 rs.getObject("actor_user_id", UUID.class), rs.getString("actor_email"), rs.getString("target_type"),
                 rs.getString("target_id"), rs.getString("ip_address"), rs.getString("trace_id"), details(rs.getString("details")),
                 created.toInstant());

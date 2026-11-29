@@ -7,9 +7,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /**
  * How playbooks run.
  *
- * @param executionMode      LEGACY: steps run inside the caller's transaction (as before Phase 19). ISOLATED: connectors are
- *                           called outside transactions, through the action ledger. Decides for NEW runs; a run that the
- *                           isolated executor owns always stays with it.
+ * @param executionMode      ISOLATED (default since Review A): connectors are called outside transactions, through the action
+ *                           ledger. LEGACY (explicit rollback): steps run inside the caller's transaction, as before Phase 19.
+ *                           Decides for NEW runs; a run that the isolated executor owns always stays with it.
  * @param emergencyStop      platform-wide: no action starts anywhere while true
  * @param actionTimeout      how long one connector call may take
  * @param claimGrace         after the timeout, how long until an unfinished claim counts as abandoned
@@ -23,11 +23,11 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties("cybersoc.playbooks")
 public record PlaybookProperties(
-        @DefaultValue("LEGACY") ExecutionMode executionMode,
+        @DefaultValue("ISOLATED") ExecutionMode executionMode,
         @DefaultValue("false") boolean emergencyStop,
         @DefaultValue("30s") Duration actionTimeout,
         @DefaultValue("30s") Duration claimGrace,
-        @DefaultValue("3m") Duration lease,
+        @DefaultValue("90s") Duration lease,
         @DefaultValue("10s") Duration requestBudget,
         @DefaultValue("60s") Duration workerBudget,
         @DefaultValue("15m") Duration unknownRetryWindow,
