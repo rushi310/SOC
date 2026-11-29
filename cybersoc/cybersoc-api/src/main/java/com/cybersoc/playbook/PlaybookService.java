@@ -277,7 +277,23 @@ public class PlaybookService {
      */
     public int onAlert(UUID tenantId, UUID alertId, String reference, String title, String severity, String source,
                        String sourceIp, String destinationIp) {
+        return startMatching(tenantId, alertId, reference, title, severity, source, sourceIp, destinationIp, false);
+    }
+
+    /**
+     * {@link #onAlert} for at-least-once delivery: skips playbooks that already ran for this alert, and reports a
+     * failure (after trying the others) so the event is delivered again.
+     */
+    public int onAlertOnce(UUID tenantId, UUID alertId, String reference, String title, String severity, String source,
+                           String sourceIp, String destinationIp) {
+        return startMatching(tenantId, alertId, reference, title, severity, source, sourceIp, destinationIp, true);
+    }
+
+    @SuppressWarnings("java:S107")
+    private int startMatching(UUID tenantId, UUID alertId, String reference, String title, String severity, String source,
+                              String sourceIp, String destinationIp, boolean redeliverable) {
         int started = 0;
+        RuntimeException failure = null;
         List<Playbook> candidates = transactions.execute(status ->
                 playbooks.findByTenantIdAndStatusAndTriggerType(tenantId, PlaybookStatus.ACTIVE, TriggerType.ALERT));
         for (Playbook candidate : candidates == null ? List.<Playbook>of() : candidates) {
@@ -288,6 +304,10 @@ public class PlaybookService {
             try {
                 Boolean ran = transactions.execute(status -> {
                     Playbook playbook = playbooks.findById(candidate.getId()).orElseThrow();
+                    if (redeliverable && runs.existsByPlaybookIdAndAlertIdAndTriggerType(playbook.getId(), alertId,
+                            TriggerType.ALERT)) {
+                        return false;
+                    }
                     long recent = runs.countByPlaybookIdAndTriggerTypeAndStartedAtAfter(playbook.getId(), TriggerType.ALERT,
                             clock.instant().minus(Duration.ofHours(1)));
                     if (playbook.getStatus() != PlaybookStatus.ACTIVE || recent >= playbook.getMaxRunsPerHour()) {
@@ -301,7 +321,11 @@ public class PlaybookService {
                 started += Boolean.TRUE.equals(ran) ? 1 : 0;
             } catch (RuntimeException e) {
                 log.warn("Playbook {} could not start for alert {}: {}", candidate.getReference(), reference, e.getMessage());
+                failure = e;
             }
+        }
+        if (redeliverable && failure != null) {
+            throw failure;
         }
         return started;
     }

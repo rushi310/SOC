@@ -12,6 +12,7 @@ import com.cybersoc.common.api.PageResponse;
 import com.cybersoc.common.exception.BusinessException;
 import com.cybersoc.common.exception.Conflicts;
 import com.cybersoc.common.exception.ResourceNotFoundException;
+import com.cybersoc.common.outbox.Outbox;
 import com.cybersoc.security.ClientInfo;
 import com.cybersoc.security.CurrentUser;
 import com.cybersoc.security.CurrentUserProvider;
@@ -52,10 +53,12 @@ public class AlertService {
     private final CurrentUserProvider currentUser;
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher publisher;
+    private final Outbox outbox;
 
     public AlertService(AlertRepository alerts, AlertEventRepository events, AlertQueryRepository queries,
                         UserDirectoryService directory, AuditService audit, CurrentUserProvider currentUser, Clock clock,
-                        org.springframework.context.ApplicationEventPublisher publisher) {
+                        org.springframework.context.ApplicationEventPublisher publisher, Outbox outbox) {
+        this.outbox = outbox;
         this.publisher = publisher;
         this.alerts = alerts;
         this.events = events;
@@ -133,9 +136,13 @@ public class AlertService {
         }
     }
 
+    /** Outbox event type; the payload of version 1 is {@link AlertRaisedEvent}. */
+    public static final String ALERT_RAISED = "alert.raised";
+
     /**
      * Published after an alert is raised (listeners such as playbook triggers receive it after commit). Carries only
-     * display data, so listeners never need to read the alert tables.
+     * display data, so listeners never need to read the alert tables. With the outbox enabled it is stored in the
+     * alert's transaction and delivered to the same two consumers with retries.
      */
     public record AlertRaisedEvent(UUID tenantId, UUID alertId, String reference, String title,
                                    com.cybersoc.common.domain.Severity severity, String source, String sourceIp,
@@ -159,8 +166,13 @@ public class AlertService {
         audit.record(new AuditEvent(alert.tenantId(), alert.actorUserId(), alert.actorEmail(), "ALERT_RAISED",
                 AuditLog.Outcome.SUCCESS, AUDIT_TARGET, raised.id().toString(),
                 alert.actorUserId() == null ? ClientInfo.unknown() : ClientInfo.current(), details));
-        publisher.publishEvent(new AlertRaisedEvent(alert.tenantId(), raised.id(), raised.reference(), alert.title(),
-                alert.severity(), alert.source(), alert.sourceIp(), alert.destinationIp(), alert.origin()));
+        AlertRaisedEvent event = new AlertRaisedEvent(alert.tenantId(), raised.id(), raised.reference(), alert.title(),
+                alert.severity(), alert.source(), alert.sourceIp(), alert.destinationIp(), alert.origin());
+        if (outbox.publishes()) {
+            outbox.append(alert.tenantId(), ALERT_RAISED, 1, raised.id(), raised.id().toString(), event, occurred);
+        } else {
+            publisher.publishEvent(event);
+        }
         return raised;
     }
 
