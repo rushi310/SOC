@@ -3,7 +3,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { NgChartsModule } from 'ng2-charts';
-
 import { SharedModule } from '../../shared/shared.module';
 import { AlertTrendComponent } from './components/alert-trend/alert-trend.component';
 import { AnalystWorkloadComponent } from './components/analyst-workload/analyst-workload.component';
